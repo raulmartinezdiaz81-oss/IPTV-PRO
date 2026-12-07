@@ -47,16 +47,3 @@ video.aspect-fill {
     border: 1px solid rgba(255, 255, 255, 0.15);
     backdrop-filter: blur(6px);
 }
-
-.multiview-grid {
-    display: grid;
-    grid-template-columns: 1fr;
-    gap: 2px;
-    background: #000;
-}
-
-@media (min-width: 768px) {
-    .multiview-grid.dual-active {
-        grid-template-columns: 1fr 1fr;
-    }
-}
