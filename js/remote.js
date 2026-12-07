@@ -79,20 +79,29 @@ async function handleIncomingRemoteCommand(cmd) {
         playChannel(ch);
         showToast(`📱 Reproduciendo: ${ch.name}`);
     } else if (cmd.action === 'ADD_CHANNEL' && cmd.url) {
-        const targetPl = state.playlists[0];
-        if (targetPl) {
-            targetPl.channels.unshift({
-                id: 'remote_ch_' + Date.now(),
-                name: cmd.name || guessNameFromUrl(cmd.url),
-                url: cmd.url.trim(),
-                group: 'MÓVIL QR',
-                logo: '',
-                isManual: true
-            });
-            await saveStateAsync();
-            renderCurrentScreen();
-            showToast(`📱 Canal añadido: ${cmd.name || 'Nuevo canal'}`);
+        let targetPl = state.playlists[0];
+        if (!targetPl) {
+            targetPl = {
+                id: 'pl_manual_' + Date.now(),
+                name: 'Mis Canales',
+                url: 'local://canales-manuales',
+                hasEpgBadge: false,
+                locked: false,
+                channels: []
+            };
+            state.playlists.push(targetPl);
         }
+        targetPl.channels.unshift({
+            id: 'remote_ch_' + Date.now(),
+            name: cmd.name || guessNameFromUrl(cmd.url),
+            url: cmd.url.trim(),
+            group: 'MÓVIL QR',
+            logo: '',
+            isManual: true
+        });
+        await saveStateAsync();
+        renderCurrentScreen();
+        showToast(`📱 Canal añadido: ${cmd.name || 'Nuevo canal'}`);
     } else if (cmd.action === 'ADD_PLAYLIST' && cmd.url) {
         const newPl = {
             id: 'pl_qr_' + Date.now(),

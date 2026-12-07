@@ -1,6 +1,6 @@
 /* =========================================================================
    CONTROLADOR PRINCIPAL: NAVEGACIÓN, FAVORITOS, RECIENTES, D-PAD TV,
-   SLEEP TIMER, CONTROL PARENTAL PIN E INICIALIZACIÓN
+   SLEEP TIMER, CONTROL PARENTAL PIN E INICIALIZACIÓN (100% MANUAL)
    ========================================================================= */
 let state = JSON.parse(JSON.stringify(DEFAULT_DATA));
 let currentView = 'playlists';
@@ -43,7 +43,9 @@ function navigateToPlaylistsView() {
     document.getElementById('loadMoreChannelsBox').classList.add('hidden');
 
     document.getElementById('headerMainTitle').textContent = 'Listas de reproducción';
-    document.getElementById('headerSubTitle').textContent = 'todos los registros';
+    document.getElementById('headerSubTitle').textContent = state.playlists.length
+        ? `${state.playlists.length} listas guardadas`
+        : 'Pulsa + para añadir tu lista o canal';
 
     renderPlaylistsScreen();
 }
@@ -100,11 +102,6 @@ function openPlaylistChannels(playlistId) {
     renderChannelsScreen();
 }
 
-function openTdtPlaylistDirectly() {
-    const tdt = state.playlists.find(p => p.id === 'pl_tdt_chanel') || state.playlists[0];
-    if (tdt) openPlaylistChannels(tdt.id);
-}
-
 function loadMoreVisibleChannels() {
     visibleChannelsLimit += 200;
     renderChannelsScreen();
@@ -114,25 +111,31 @@ function renderPlaylistsScreen() {
     const container = document.getElementById('playlistsListView');
     container.innerHTML = '';
 
-    // Carpetas inteligentes superiores: Favoritos y Recientes
-    const smartFolders = [
-        {
+    // Carpetas inteligentes superiores: Favoritos y Recientes (solo si tienen elementos o si ya hay listas)
+    const hasFavorites = (state.favorites || []).length > 0;
+    const hasRecents = (state.recents || []).length > 0;
+    const smartFolders = [];
+
+    if (hasFavorites) {
+        smartFolders.push({
             id: '__favorites__',
             name: '⭐ Canales Favoritos',
-            subtitle: `Acceso rápido (${(state.favorites || []).length} guardados)`,
+            subtitle: `Acceso rápido (${state.favorites.length} guardados)`,
             icon: '⭐',
             badgeBg: 'bg-amber-100 text-amber-700 border-amber-400'
-        },
-        {
+        });
+    }
+    if (hasRecents) {
+        smartFolders.push({
             id: '__recents__',
             name: '🕒 Vistos Recientemente',
-            subtitle: `Historial de reproducción (${(state.recents || []).length} canales)`,
+            subtitle: `Historial de reproducción (${state.recents.length} canales)`,
             icon: '🕒',
             badgeBg: 'bg-sky-100 text-sky-700 border-sky-400'
-        }
-    ];
+        });
+    }
 
-    if (!searchFilter) {
+    if (!searchFilter && smartFolders.length > 0) {
         smartFolders.forEach(sf => {
             const row = document.createElement('div');
             row.className = 'app-row dpad-focusable px-4 py-3.5 flex items-center justify-between gap-3.5 cursor-pointer relative';
@@ -160,8 +163,25 @@ function renderPlaylistsScreen() {
 
     if (filtered.length === 0) {
         container.innerHTML += `
-            <div class="p-12 text-center app-text-sub text-sm">
-                No hay listas que coincidan. Pulsa <strong>+</strong> arriba para añadir una lista M3U o canal suelto.
+            <div class="p-10 text-center space-y-4">
+                <div class="text-4xl">📺</div>
+                <div class="space-y-1">
+                    <h2 class="text-base font-bold">No tienes listas cargadas todavía</h2>
+                    <p class="text-xs app-text-sub max-w-sm mx-auto">
+                        Añade una lista M3U/M3U8 por URL, pega tus enlaces o añade un canal suelto manualmente.
+                    </p>
+                </div>
+                <div class="flex flex-wrap justify-center gap-2 pt-1">
+                    <button onclick="openAddModal('playlist')" class="px-4 py-2.5 rounded-xl app-btn-accent text-xs font-bold shadow">
+                        ➕ Añadir Lista URL
+                    </button>
+                    <button onclick="openAddModal('channel')" class="px-4 py-2.5 rounded-xl border app-border text-xs font-bold hover:bg-black/5">
+                        📺 Añadir Canal Suelto
+                    </button>
+                    <button onclick="openAddModal('paste')" class="px-4 py-2.5 rounded-xl border app-border text-xs font-bold hover:bg-black/5">
+                        📄 Archivo / Pegar M3U
+                    </button>
+                </div>
             </div>
         `;
         return;
@@ -273,8 +293,11 @@ function renderChannelsScreen() {
     if (visibleChannels.length === 0) {
         loadMoreBox.classList.add('hidden');
         listContainer.innerHTML = `
-            <div class="p-12 text-center app-text-sub text-sm">
-                No se encontraron canales en esta vista.
+            <div class="p-12 text-center app-text-sub text-sm space-y-3">
+                <p>No hay canales en esta vista todavía.</p>
+                <button onclick="openAddModal('channel')" class="px-4 py-2 rounded-xl app-btn-accent text-xs font-bold">
+                    ➕ Añadir canal ahora
+                </button>
             </div>
         `;
         return;
@@ -454,13 +477,20 @@ function openAddModal(defaultTab = 'playlist') {
     document.getElementById('addModal').classList.remove('hidden');
     const sel = document.getElementById('newChannelTargetPlaylist');
     sel.innerHTML = '';
-    state.playlists.forEach(p => {
+    if (state.playlists.length === 0) {
         const opt = document.createElement('option');
-        opt.value = p.id;
-        opt.textContent = p.name;
+        opt.value = '__create_default__';
+        opt.textContent = 'Mis Canales (se creará automáticamente)';
         sel.appendChild(opt);
-    });
-    if (openedPlaylistId && !openedPlaylistId.startsWith('__')) sel.value = openedPlaylistId;
+    } else {
+        state.playlists.forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p.id;
+            opt.textContent = p.name;
+            sel.appendChild(opt);
+        });
+        if (openedPlaylistId && !openedPlaylistId.startsWith('__')) sel.value = openedPlaylistId;
+    }
     switchAddTab(defaultTab);
 }
 
@@ -511,8 +541,8 @@ async function submitNewPlaylist(e) {
         newPl.channels = parsed;
         newPl.lastUpdated = new Date().toISOString();
         await saveStateAsync();
-        renderCurrentScreen();
-        showToast(`✅ ${parsed.length} canales importados en "${name}"`);
+        openPlaylistChannels(newPl.id);
+        showToast(`✅ ${parsed.length} canales cargados en "${name}"`);
     } catch (err) {
         showToast('❌ ' + (err.message || 'Error importando lista'));
     }
@@ -520,11 +550,7 @@ async function submitNewPlaylist(e) {
 
 async function reloadSpecificPlaylist(playlistId) {
     const pl = state.playlists.find(p => p.id === playlistId);
-    if (!pl) return;
-    if (pl.id === 'pl_tdt_chanel' || (pl.url || '').includes('tdtchannels.com')) {
-        await syncTdtChannelsFull(false);
-        return;
-    }
+    if (!pl || pl.url.startsWith('local://')) return;
     showToast(`Actualizando ${pl.name}...`);
     const txt = await fetchTextWithCascade(pl.url);
     if (txt) {
@@ -536,6 +562,8 @@ async function reloadSpecificPlaylist(playlistId) {
             renderCurrentScreen();
             showToast(`✅ ${pl.channels.length} canales actualizados`);
         }
+    } else {
+        showToast('❌ No se pudo actualizar la lista');
     }
 }
 
@@ -547,14 +575,26 @@ async function submitNewChannel(e) {
     const group = document.getElementById('newChannelGroup').value.trim().toUpperCase() || 'GENERAL';
     const logo = document.getElementById('newChannelLogo').value.trim();
 
-    const pl = state.playlists.find(p => p.id === plId);
-    if (!pl || !name || !url) return;
+    if (!name || !url) return;
+
+    let pl = state.playlists.find(p => p.id === plId);
+    if (!pl) {
+        pl = {
+            id: 'pl_manual_' + Date.now(),
+            name: 'Mis Canales',
+            url: 'local://canales-manuales',
+            hasEpgBadge: false,
+            locked: false,
+            channels: []
+        };
+        state.playlists.push(pl);
+    }
 
     pl.channels.unshift({ id: 'ch_' + Date.now(), name, url, group, logo, isManual: true });
     await saveStateAsync();
     closeAddModal();
     e.target.reset();
-    renderCurrentScreen();
+    openPlaylistChannels(pl.id);
     showToast(`✅ Canal "${name}" añadido`);
 }
 
@@ -582,7 +622,7 @@ function loadLocalM3UFile(e) {
             await saveStateAsync();
             closeAddModal();
             openPlaylistChannels(newPl.id);
-            showToast(`✅ ${channels.length} canales guardados sin límite`);
+            showToast(`✅ ${channels.length} canales cargados`);
         } else {
             document.getElementById('pasteM3UTextarea').value = content.slice(0, 50000);
             showToast('No se detectaron enlaces http/https en el archivo');
@@ -608,7 +648,7 @@ async function submitPasteM3U(e) {
     closeAddModal();
     e.target.reset();
     openPlaylistChannels(newPl.id);
-    showToast(`✅ ${channels.length} canales importados`);
+    showToast(`✅ ${channels.length} canales cargados`);
 }
 
 function openEditPlaylistModal(plId) {
@@ -786,7 +826,7 @@ document.addEventListener('click', () => closeAllMenus());
 
 function openVpnModal() {
     updateVpnModalUI();
-    document.getElementById('epgUrlConfigInput').value = state.epgUrl || DEFAULT_EPG_URL;
+    document.getElementById('epgUrlConfigInput').value = state.epgUrl || '';
     document.getElementById('vpnModal').classList.remove('hidden');
 }
 
@@ -815,8 +855,11 @@ function updateVpnModalUI() {
 
 async function saveAndReloadEpgFromModal() {
     const url = document.getElementById('epgUrlConfigInput').value.trim();
+    state.epgUrl = url;
+    await saveStateAsync();
     closeVpnModal();
-    await loadEpgGuide(url, false);
+    if (url) await loadEpgGuide(url, false);
+    else showToast('URL de guía EPG borrada');
 }
 
 async function resetDefaultSettings() {
@@ -825,8 +868,7 @@ async function resetDefaultSettings() {
     applySkinById(state.skinId);
     applyTvUiMode(false);
     navigateToPlaylistsView();
-    syncTdtChannelsFull(true);
-    showToast('Aplicación restaurada');
+    showToast('Todas las listas han sido vaciadas');
 }
 
 function showToast(msg) {
@@ -878,7 +920,7 @@ document.addEventListener('keydown', (e) => {
     }
 });
 
-// --- ARRANQUE INICIAL ---
+// --- ARRANQUE INICIAL (SIN DESCARGAS AUTOMÁTICAS) ---
 window.addEventListener('DOMContentLoaded', async () => {
     const params = new URLSearchParams(window.location.search);
     const remoteRoom = params.get('remote');
@@ -909,6 +951,7 @@ window.addEventListener('DOMContentLoaded', async () => {
         navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
 
-    syncTdtChannelsFull(true);
-    loadEpgGuide(state.epgUrl, true);
+    if (state.epgUrl) {
+        loadEpgGuide(state.epgUrl, true);
+    }
 });

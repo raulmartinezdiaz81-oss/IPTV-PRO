@@ -1,70 +1,6 @@
 /* =========================================================================
-   SINCRONIZACIÓN TDTCHANNELS, PARSEO M3U/JSON, DEDUPLICADOR Y HEALTH CHECK
+   PARSEO DE LISTAS M3U / M3U8 / JSON DEL USUARIO, DEDUPLICADOR Y HEALTH CHECK
    ========================================================================= */
-async function syncTdtChannelsFull(silent = false) {
-    let tdtPl = state.playlists.find(p => p.id === 'pl_tdt_chanel' || (p.url || '').includes('tdtchannels.com'));
-    if (!tdtPl) {
-        tdtPl = { id: 'pl_tdt_chanel', name: 'TDTChannels España', url: TDT_M3U_URL, hasEpgBadge: true, locked: false, channels: [] };
-        state.playlists.unshift(tdtPl);
-    }
-    tdtPl.id = 'pl_tdt_chanel';
-    tdtPl.name = tdtPl.name || 'TDTChannels España';
-    tdtPl.url = TDT_M3U_URL;
-
-    const bar = document.getElementById('tdtSyncProgressBar');
-    const barText = document.getElementById('tdtSyncProgressText');
-    if (bar) bar.classList.remove('hidden');
-
-    let loadedChannels = [];
-    let failures = [];
-
-    try {
-        if (barText) barText.textContent = 'Descargando catálogo JSON oficial de TDTChannels...';
-        const jsonText = await fetchTextWithCascade(TDT_JSON_URL);
-        if (jsonText) {
-            try { loadedChannels = parsePlaylistContent(jsonText); }
-            catch (e) { failures.push('JSON: ' + (e.message || e)); }
-        } else {
-            failures.push('No se pudo acceder al JSON');
-        }
-
-        if (loadedChannels.length < 50) {
-            if (barText) barText.textContent = 'Probando lista M3U8 oficial...';
-            const m3u8Text = await fetchTextWithCascade(TDT_M3U_URL);
-            const m3u8Channels = m3u8Text ? parsePlaylistContent(m3u8Text) : [];
-            if (m3u8Channels.length > loadedChannels.length) loadedChannels = m3u8Channels;
-        }
-
-        if (loadedChannels.length < 50) {
-            if (barText) barText.textContent = 'Probando lista M3U alternativa...';
-            const m3uText = await fetchTextWithCascade('https://www.tdtchannels.com/lists/tv.m3u');
-            const m3uChannels = m3uText ? parsePlaylistContent(m3uText) : [];
-            if (m3uChannels.length > loadedChannels.length) loadedChannels = m3uChannels;
-        }
-    } catch (err) {
-        failures.push(err.message || String(err));
-    } finally {
-        if (bar) bar.classList.add('hidden');
-    }
-
-    if (loadedChannels.length > 0) {
-        const manual = (tdtPl.channels || []).filter(c => c.isManual);
-        tdtPl.channels = [...manual, ...loadedChannels];
-        tdtPl.lastUpdated = new Date().toISOString();
-        await saveStateAsync();
-        renderCurrentScreen();
-        if (!silent) showToast(`✅ TDTChannels: ${loadedChannels.length} canales importados`);
-        return true;
-    }
-
-    if (!tdtPl.channels || !tdtPl.channels.length) {
-        tdtPl.channels = (DEFAULT_DATA.playlists[0].channels || []).map(c => ({ ...c }));
-    }
-    await saveStateAsync();
-    if (!silent) showToast('❌ No se pudo descargar TDTChannels. Puedes importar un M3U local.');
-    return false;
-}
-
 async function fetchTextWithCascade(targetUrl, allowXml = false) {
     if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return null;
     const enc = encodeURIComponent(targetUrl);
@@ -112,9 +48,10 @@ async function fetchTextWithCascade(targetUrl, allowXml = false) {
 function parsePlaylistContent(rawText) {
     const clean = String(rawText || '').replace(/^\uFEFF/, '').trim();
     if (!clean) return [];
-    if (clean.startsWith('{') || clean.startsWith('[')) return parseTdtChannelsJson(JSON.parse(clean));
+    if (clean.startsWith('{') || clean.startsWith('[')) return parseJsonPlaylist(JSON.parse(clean));
     if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) return parseM3UContent(clean);
-    // Soporte para bloques de enlaces sueltos pegados desde el móvil o archivo txt
+
+    // Soporte para bloques de enlaces sueltos pegados o en archivo .txt
     const urlLines = clean.split(/\r?\n/).map(l => l.trim()).filter(l => /^https?:\/\//i.test(l));
     if (urlLines.length > 0) {
         return urlLines.map((u, idx) => ({
@@ -128,7 +65,7 @@ function parsePlaylistContent(rawText) {
     throw new Error('El contenido no parece una lista M3U/JSON válida.');
 }
 
-function parseTdtChannelsJson(jsonData) {
+function parseJsonPlaylist(jsonData) {
     const results = [];
     const seen = new Set();
     const addChannel = (ch, groupName = 'GENERAL') => {
@@ -140,12 +77,12 @@ function parseTdtChannelsJson(jsonData) {
         const directUrls = Array.isArray(ch.urls) ? ch.urls : [];
         const url = (preferred && preferred.url) || directUrls.find(u => typeof u === 'string' && /^https?:\/\//i.test(u)) || ch.url || ch.m3u8;
         if (!url || typeof url !== 'string' || !/^https?:\/\//i.test(url)) return;
-        const name = ch.name || ch.title || ch.epg_id || 'Canal TDT';
+        const name = ch.name || ch.title || ch.epg_id || 'Canal';
         const unique = String(name).toLowerCase() + '|' + url;
         if (seen.has(unique)) return;
         seen.add(unique);
         results.push({
-            id: 'tdt_' + results.length + '_' + Math.random().toString(36).slice(2, 7),
+            id: 'ch_' + results.length + '_' + Math.random().toString(36).slice(2, 7),
             name,
             tvgId: ch.epg_id || '',
             url: url.trim(),
@@ -266,7 +203,7 @@ async function checkChannelHealth(channel, badgeEl = null) {
     try {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), 7000);
-        const res = await fetch(channel.url, { method: 'HEAD', mode: 'no-cors', signal: controller.signal });
+        await fetch(channel.url, { method: 'HEAD', mode: 'no-cors', signal: controller.signal });
         clearTimeout(timer);
         channel.healthStatus = 'ok';
         if (badgeEl) {

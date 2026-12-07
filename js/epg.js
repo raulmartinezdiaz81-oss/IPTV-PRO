@@ -1,7 +1,7 @@
 /* =========================================================================
-   GUÍA DE PROGRAMACIÓN EPG (XMLTV) - AHORA Y SIGUIENTE
+   GUÍA DE PROGRAMACIÓN EPG (XMLTV) - SOLO SI EL USUARIO CONFIGURA UNA URL
    ========================================================================= */
-const epgProgramsMap = new Map(); // key (lowercase tvgId or channelName) -> Array<{start, stop, title, desc}>
+const epgProgramsMap = new Map();
 let epgLastLoadedAt = null;
 
 function parseXmltvDate(str) {
@@ -28,8 +28,11 @@ function normalizeEpgKey(text) {
 }
 
 async function loadEpgGuide(customUrl = null, silent = false) {
-    const url = (customUrl || state.epgUrl || DEFAULT_EPG_URL).trim();
-    if (!url) return false;
+    const url = (customUrl !== null ? customUrl : (state.epgUrl || '')).trim();
+    if (!url) {
+        if (!silent) showToast('ℹ️ Configura una URL XMLTV en Ajustes EPG si deseas guía');
+        return false;
+    }
     if (!silent) showToast('📅 Descargando guía EPG...');
 
     try {

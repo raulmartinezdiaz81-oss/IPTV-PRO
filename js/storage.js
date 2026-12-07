@@ -1,15 +1,14 @@
 /* =========================================================================
    ALMACENAMIENTO ILIMITADO (INDEXEDDB + BACKUP JSON + FAVORITOS + RECIENTES)
+   MODO 100% MANUAL: SIN LISTAS PRECARGADAS NI DESCARGAS AUTOMÁTICAS
    ========================================================================= */
-const IDB_NAME = 'iptv_pro_unlimited_db';
+const IDB_NAME = 'iptv_pro_manual_db';
 const IDB_STORE = 'app_state_store';
-const IDB_KEY = 'main_state_v2';
-const LEGACY_LS_KEY = 'iptv_pro_classic_v3';
-const BACKUP_LS_KEY = 'iptv_pro_backup_v2';
+const IDB_KEY = 'main_state_manual_v1';
+const LEGACY_LS_KEY = 'iptv_pro_manual_ls_v1';
+const BACKUP_LS_KEY = 'iptv_pro_manual_backup_v1';
 
-const TDT_M3U_URL = 'https://www.tdtchannels.com/lists/tv.m3u8';
-const TDT_JSON_URL = 'https://www.tdtchannels.com/lists/tv.json';
-const DEFAULT_EPG_URL = 'https://www.tdtchannels.com/epg/TV.xml';
+const DEFAULT_EPG_URL = '';
 
 const DEFAULT_DATA = {
     skinId: 'classic_capture',
@@ -23,45 +22,14 @@ const DEFAULT_DATA = {
     favorites: [],
     recents: [],
     roomId: 'iptv-tv-' + Math.floor(1000 + Math.random() * 9000),
-    playlists: [
-        {
-            id: 'pl_tdt_chanel',
-            name: 'TDTChannels España',
-            url: TDT_M3U_URL,
-            hasEpgBadge: true,
-            locked: false,
-            channels: [
-                { id: 'tdt_1', name: 'La 1 (1080p)', tvgId: 'La1.es', url: 'https://rtvelivestream.akamaized.net/rtvesec/la1/la1_main.m3u8', group: 'GENERAL', logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/19/Logo_TVE-1.svg/200px-Logo_TVE-1.svg.png' },
-                { id: 'tdt_2', name: 'La 2 (1080p)', tvgId: 'La2.es', url: 'https://rtvelivestream.akamaized.net/rtvesec/la2/la2_main.m3u8', group: 'GENERAL', logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/7/75/Logo_TVE-2.svg/200px-Logo_TVE-2.svg.png' },
-                { id: 'tdt_3', name: 'Canal 24 Horas (1080p)', tvgId: '24h.es', url: 'https://rtvelivestream.akamaized.net/rtvesec/24h/24h_main.m3u8', group: 'INFORMATIVOS', logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/17/24h_tve_logo.svg/200px-24h_tve_logo.svg.png' },
-                { id: 'tdt_4', name: 'Teledeporte (1080p)', tvgId: 'Teledeporte.es', url: 'https://rtvelivestream.akamaized.net/rtvesec/tdp/tdp_main.m3u8', group: 'DEPORTES', logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/2/23/Teledeporte_2013.svg/200px-Teledeporte_2013.svg.png' },
-                { id: 'tdt_5', name: 'À Punt (1080p)', tvgId: 'APunt.es', url: 'https://bcovlive-a.akamaihd.net/499364053a6e4c11a838424a03051949/eu-west-1/6057955885001/playlist.m3u8', group: 'AUTONÓMICOS', logo: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/49/Logo_%C3%80_Punt.svg/200px-Logo_%C3%80_Punt.svg.png' }
-            ]
-        },
-        {
-            id: 'pl_futbol_streams',
-            name: 'Fútbol & Eventos Web',
-            url: 'local://canales-sueltos-y-streams',
-            hasEpgBadge: false,
-            locked: false,
-            channels: [
-                {
-                    id: 'ch_stream_1',
-                    name: 'Stream Directo #196886',
-                    url: 'http://elnegro.sytes.net/stream/196886?hash=2f2a89',
-                    group: 'STREAMS',
-                    logo: ''
-                }
-            ]
-        }
-    ]
+    playlists: []
 };
 
 function openIndexedDB() {
     return new Promise((resolve, reject) => {
         if (!window.indexedDB) return reject(new Error('IndexedDB no disponible'));
         let req;
-        try { req = indexedDB.open(IDB_NAME, 3); }
+        try { req = indexedDB.open(IDB_NAME, 1); }
         catch (err) { reject(err); return; }
         req.onupgradeneeded = (event) => {
             const db = event.target.result;
@@ -80,24 +48,13 @@ function openIndexedDB() {
 function normalizeLoadedState(data) {
     const defaults = JSON.parse(JSON.stringify(DEFAULT_DATA));
     const normalized = { ...defaults, ...data };
-    if (!Array.isArray(normalized.playlists)) normalized.playlists = defaults.playlists;
+    if (!Array.isArray(normalized.playlists)) normalized.playlists = [];
     if (!Array.isArray(normalized.favorites)) normalized.favorites = [];
     if (!Array.isArray(normalized.recents)) normalized.recents = [];
     if (!normalized.roomId) normalized.roomId = 'iptv-tv-' + Math.floor(1000 + Math.random() * 9000);
     if (!normalized.preferredEngine) normalized.preferredEngine = 'iframe';
     if (!normalized.defaultStartEngine) normalized.defaultStartEngine = 'iframe';
 
-    let tdt = normalized.playlists.find(p => p.id === 'pl_tdt_chanel' || (p.url || '').includes('tdtchannels.com'));
-    if (!tdt) {
-        tdt = { ...defaults.playlists[0], channels: [...(defaults.playlists[0].channels || [])] };
-        normalized.playlists.unshift(tdt);
-    } else {
-        tdt.id = 'pl_tdt_chanel';
-        tdt.name = tdt.name || 'TDTChannels España';
-        tdt.url = TDT_M3U_URL;
-        tdt.channels = Array.isArray(tdt.channels) ? tdt.channels : [];
-        normalized.playlists = [tdt, ...normalized.playlists.filter(p => p !== tdt)];
-    }
     normalized.playlists.forEach(pl => {
         if (!Array.isArray(pl.channels)) pl.channels = [];
     });
@@ -219,7 +176,7 @@ async function recordRecentChannel(channel) {
 // --- EXPORTAR / IMPORTAR COPIA DE SEGURIDAD JSON ---
 function exportBackupJson() {
     const payload = {
-        app: 'IPTV Pro & TDT Ultra',
+        app: 'IPTV Pro Ultra',
         exportedAt: new Date().toISOString(),
         data: state
     };

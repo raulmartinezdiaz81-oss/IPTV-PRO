@@ -342,7 +342,6 @@ function togglePlayerFullscreen() {
     else document.exitFullscreen().catch(() => {});
 }
 
-// --- PICTURE IN PICTURE (PiP) ---
 async function togglePictureInPicture() {
     const video = document.getElementById('html5VideoPlayer');
     if (!video || video.classList.contains('hidden')) {
@@ -362,7 +361,6 @@ async function togglePictureInPicture() {
     }
 }
 
-// --- RELACIÓN DE ASPECTO ---
 function cycleAspectRatio() {
     const video = document.getElementById('html5VideoPlayer');
     if (!video) return;
@@ -373,7 +371,6 @@ function cycleAspectRatio() {
     showToast(`📐 Formato: ${mode.label}`);
 }
 
-// --- SELECTOR DE PISTAS DE AUDIO Y SUBTÍTULOS ---
 function updateTracksSelectors() {
     const audioSel = document.getElementById('playerAudioTrackSelect');
     const subSel = document.getElementById('playerSubTrackSelect');
@@ -416,7 +413,6 @@ function changeHlsSubtitleTrack(idxStr) {
     if (hlsInstance) hlsInstance.subtitleTrack = parseInt(idxStr, 10);
 }
 
-// --- GESTOS TÁCTILES EN EL REPRODUCTOR (VOLUMEN / BRILLO / DOBLE TOQUE) ---
 function initPlayerTouchGestures() {
     const vp = document.getElementById('playerViewport');
     const video = document.getElementById('html5VideoPlayer');
