@@ -662,63 +662,61 @@ async function submitNewChannel(e) {
     showToast(`✅ Canal "${name}" guardado`);
 }
 
-function loadLocalM3UFile(e) {
-    const file = e.target.files[0];
+function loadLocalM3UFile(event) {
+    const file = event && event.target && event.target.files && event.target.files[0];
     if (!file) return;
-    const listName = document.getElementById('pastePlaylistName').value.trim() || file.name.replace(/\.(m3u8?|txt|json)$/i, '');
-    document.getElementById('pastePlaylistName').value = listName;
-
-    showToast('Procesando archivo...');
+    const nameInput = document.getElementById('pastePlaylistName');
+    if (nameInput && (!nameInput.value.trim() || nameInput.value.trim() === 'Lista M3U Local')) {
+        nameInput.value = file.name.replace(/\.(m3u8|m3u|txt|json)$/i, '');
+    }
     const reader = new FileReader();
-    reader.onload = async (ev) => {
-        const content = ev.target.result || '';
-        try {
-            const channels = parsePlaylistContent(content);
-            if (channels.length > 0) {
-                const newPl = {
-                    id: 'pl_local_' + Date.now(),
-                    name: listName,
-                    url: 'local://' + file.name,
-                    hasEpgBadge: false,
-                    locked: false,
-                    channels
-                };
-                state.playlists.push(newPl);
-                await saveStateAsync();
-                closeAddModal();
-                openPlaylistChannels(newPl.id);
-                showToast(`✅ ${channels.length} canales cargados y guardados`);
-                return;
-            }
-        } catch (err) {}
-        document.getElementById('pasteM3UTextarea').value = content.slice(0, 50000);
-        showToast('No se detectaron enlaces http/https válidos en el archivo');
+    reader.onload = function(e) {
+        const ta = document.getElementById('pasteM3UTextarea');
+        if (ta) ta.value = e.target.result || '';
     };
-    reader.readAsText(file);
+    reader.readAsText(file, 'utf-8');
 }
 
 async function submitPasteM3U(e) {
     e.preventDefault();
-    const name = document.getElementById('pastePlaylistName').value.trim();
-    const raw = document.getElementById('pasteM3UTextarea').value.trim();
-    if (!name || !raw) return;
+    const nameEl = document.getElementById('pastePlaylistName');
+    const taEl = document.getElementById('pasteM3UTextarea');
+    const name = (nameEl && nameEl.value.trim()) || 'Lista M3U';
+    const rawContent = (taEl && taEl.value) || '';
+    if (!rawContent.trim()) return;
 
-    try {
-        const channels = parsePlaylistContent(raw);
-        if (channels.length === 0) {
-            showToast('No se encontraron canales válidos en el texto');
-            return;
+    const parsed = parsePlaylistContent(rawContent);
+    const newPl = {
+        id: 'pl_' + Date.now(),
+        name,
+        url: '',
+        hasEpgBadge: false,
+        locked: false,
+        lastUpdated: new Date().toISOString(),
+        channels: []
+    };
+
+    state.playlists.push(newPl);
+    loadingPlaylistsSet.add(newPl.id);
+    if (e && e.target) e.target.reset();
+    closeAddModal();
+    await saveStateAsync();
+    openPlaylistChannels(newPl.id);
+
+    const batchSize = 150;
+    for (let i = 0; i < parsed.length; i += batchSize) {
+        newPl.channels.push(...parsed.slice(i, i + batchSize));
+        if (currentView === 'channels' && openedPlaylistId === newPl.id) {
+            renderChannelsScreen();
+        } else if (currentView === 'playlists') {
+            renderPlaylistsScreen();
         }
-        const newPl = { id: 'pl_local_' + Date.now(), name, url: 'local://archivo-m3u', hasEpgBadge: false, locked: false, channels };
-        state.playlists.push(newPl);
-        await saveStateAsync();
-        closeAddModal();
-        e.target.reset();
-        openPlaylistChannels(newPl.id);
-        showToast(`✅ ${channels.length} canales guardados`);
-    } catch (err) {
-        showToast('❌ ' + (err.message || 'Formato no reconocido'));
+        await new Promise(r => setTimeout(r, 20));
     }
+
+    loadingPlaylistsSet.delete(newPl.id);
+    await saveStateAsync();
+    renderCurrentScreen();
 }
 
 function openEditPlaylistModal(plId) {

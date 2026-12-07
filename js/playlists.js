@@ -1,9 +1,10 @@
 /* =========================================================================
-   DESCARGA Y PARSEO DE LISTAS M3U / JSON
+   DESCARGA Y PARSEO DE LISTAS M3U / M3U8 / JSON
    ========================================================================= */
 function normalizePlaylistSourceUrl(rawUrl) {
     let url = String(rawUrl || '').trim();
     if (!url) return '';
+    if (/^www\./i.test(url)) url = 'https://' + url;
 
     const ghBlob = url.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
     if (ghBlob) {
@@ -23,56 +24,72 @@ function normalizePlaylistSourceUrl(rawUrl) {
     return url;
 }
 
+function looksLikePlaylistText(text, allowXml = false) {
+    if (!text) return false;
+    const clean = String(text).replace(/^\uFEFF/, '').trim();
+    if (!clean) return false;
+    if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) return true;
+    if (clean.startsWith('{') || clean.startsWith('[')) return true;
+    if (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) return true;
+    if (/^https?:\/\//im.test(clean) && !/^<!doctype html|^<html/i.test(clean)) return true;
+    return false;
+}
+
+async function fetchSingleAttempt(requestUrl, mode = 'text', timeoutMs = 12000) {
+    let timer;
+    try {
+        const controller = new AbortController();
+        timer = setTimeout(() => controller.abort(), timeoutMs);
+        const res = await fetch(requestUrl, {
+            method: 'GET',
+            cache: 'no-store',
+            redirect: 'follow',
+            signal: controller.signal
+        });
+        if (!res.ok) return null;
+
+        if (mode === 'allorigins-json') {
+            const wrapper = await res.json();
+            return wrapper && typeof wrapper.contents === 'string' ? wrapper.contents : null;
+        }
+        return await res.text();
+    } catch (e) {
+        return null;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 async function fetchTextWithCascade(targetUrl, allowXml = false) {
     const normalizedUrl = normalizePlaylistSourceUrl(targetUrl);
     if (!normalizedUrl || !/^https?:\/\//i.test(normalizedUrl)) return null;
 
-    const enc = encodeURIComponent(normalizedUrl);
-    const candidates = [
-        { url: normalizedUrl, mode: 'text' },
-        { url: `https://corsproxy.io/?url=${enc}`, mode: 'text' },
-        { url: `https://api.allorigins.win/raw?url=${enc}`, mode: 'text' },
-        { url: `https://api.allorigins.win/get?url=${enc}`, mode: 'allorigins-json' },
-        { url: `https://api.codetabs.com/v1/proxy?quest=${enc}`, mode: 'text' },
-        { url: `https://thingproxy.freeboard.io/fetch/${normalizedUrl}`, mode: 'text' }
-    ];
+    const urlVariants = [normalizedUrl];
+    if (/tdtchannels\.com\/lists\/tv/i.test(normalizedUrl)) {
+        urlVariants.push('https://www.tdtchannels.com/lists/tv.m3u8');
+        urlVariants.push('https://www.tdtchannels.com/lists/tv.m3u');
+        urlVariants.push('https://www.tdtchannels.com/lists/tv.json');
+    }
+    const uniqueTargets = Array.from(new Set(urlVariants));
 
-    for (const item of candidates) {
-        let timer;
-        try {
-            const controller = new AbortController();
-            timer = setTimeout(() => controller.abort(), 14000);
-            const res = await fetch(item.url, {
-                method: 'GET',
-                cache: 'no-store',
-                redirect: 'follow',
-                signal: controller.signal
-            });
-            if (!res.ok) continue;
+    for (const u of uniqueTargets) {
+        const enc = encodeURIComponent(u);
+        const attempts = [
+            { url: u, mode: 'text' },
+            { url: `https://corsproxy.io/?url=${enc}`, mode: 'text' },
+            { url: `https://corsproxy.io/?${enc}`, mode: 'text' },
+            { url: `https://api.allorigins.win/raw?url=${enc}`, mode: 'text' },
+            { url: `https://api.allorigins.win/get?url=${enc}`, mode: 'allorigins-json' },
+            { url: `https://api.codetabs.com/v1/proxy?quest=${enc}`, mode: 'text' },
+            { url: `https://thingproxy.freeboard.io/fetch/${u}`, mode: 'text' },
+            { url: `https://yacdn.org/proxy/${u}`, mode: 'text' }
+        ];
 
-            let text = '';
-            if (item.mode === 'allorigins-json') {
-                const wrapper = await res.json();
-                text = wrapper && typeof wrapper.contents === 'string' ? wrapper.contents : '';
-            } else {
-                text = await res.text();
+        for (const item of attempts) {
+            const raw = await fetchSingleAttempt(item.url, item.mode, 12000);
+            if (raw && looksLikePlaylistText(raw, allowXml)) {
+                return raw.replace(/^\uFEFF/, '').trim();
             }
-
-            const clean = String(text || '').replace(/^\uFEFF/, '').trim();
-            if (clean && (
-                clean.startsWith('#EXTM3U') ||
-                clean.includes('#EXTINF:') ||
-                clean.startsWith('{') ||
-                clean.startsWith('[') ||
-                (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) ||
-                /^https?:\/\//im.test(clean)
-            )) {
-                return clean;
-            }
-        } catch (err) {
-            // Siguiente intento
-        } finally {
-            if (timer) clearTimeout(timer);
         }
     }
     return null;
