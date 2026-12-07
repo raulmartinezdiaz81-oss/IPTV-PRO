@@ -103,24 +103,7 @@ async function handleIncomingRemoteCommand(cmd) {
         renderCurrentScreen();
         showToast(`📱 Canal añadido: ${cmd.name || 'Nuevo canal'}`);
     } else if (cmd.action === 'ADD_PLAYLIST' && cmd.url) {
-        const newPl = {
-            id: 'pl_qr_' + Date.now(),
-            name: cmd.name || 'Lista desde Móvil',
-            url: normalizePlaylistSourceUrl(cmd.url),
-            hasEpgBadge: false,
-            locked: false,
-            channels: []
-        };
-        state.playlists.push(newPl);
-        await saveStateAsync();
-        renderCurrentScreen();
-        const txt = await fetchTextWithCascade(newPl.url);
-        if (txt) {
-            newPl.channels = parsePlaylistContent(txt);
-            await saveStateAsync();
-            renderCurrentScreen();
-            showToast(`✅ ${newPl.channels.length} canales guardados`);
-        }
+        await createAndStreamPlaylistFromUrl(cmd.name || 'Lista desde Móvil', cmd.url);
     } else if (cmd.action === 'BATCH_URLS' && cmd.rawText) {
         const channels = parsePlaylistContent(cmd.rawText);
         if (channels.length > 0) {

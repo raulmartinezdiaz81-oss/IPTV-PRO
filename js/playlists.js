@@ -1,23 +1,20 @@
 /* =========================================================================
-   DESCARGA INTELIGENTE Y PARSEO DE LISTAS M3U / M3U8 / JSON DEL USUARIO
+   DESCARGA INTELIGENTE, PARSEO Y CARGA PROGRESIVA DE CANALES
    ========================================================================= */
 function normalizePlaylistSourceUrl(rawUrl) {
     let url = String(rawUrl || '').trim();
     if (!url) return '';
 
-    // GitHub blob -> raw.githubusercontent.com
     const ghBlob = url.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
     if (ghBlob) {
         return `https://raw.githubusercontent.com/${ghBlob[1]}/${ghBlob[2]}/${ghBlob[3]}`;
     }
 
-    // Pastebin normal -> raw
     const pbMatch = url.match(/^https?:\/\/pastebin\.com\/([a-zA-Z0-9]+)$/i);
     if (pbMatch && !url.includes('/raw/')) {
         return `https://pastebin.com/raw/${pbMatch[1]}`;
     }
 
-    // Dropbox -> dl=1
     if (/dropbox\.com/i.test(url)) {
         url = url.replace(/[?&]dl=0/i, '');
         url += (url.includes('?') ? '&' : '?') + 'dl=1';
@@ -43,7 +40,6 @@ function isValidPlaylistPayload(text, allowXml = false) {
     }
     if (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) return true;
 
-    // Archivo de enlaces planos http/https
     const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
     if (lines.some(l => /^https?:\/\//i.test(l))) return true;
 
@@ -110,7 +106,6 @@ function parsePlaylistContent(rawText) {
         return parseM3UContent(clean);
     }
 
-    // Soporte para bloques de enlaces sueltos pegados o en archivo .txt
     const urlLines = clean.split(/\r?\n/).map(l => l.trim()).filter(l => /^https?:\/\//i.test(l));
     if (urlLines.length > 0) {
         return urlLines.map((u, idx) => ({

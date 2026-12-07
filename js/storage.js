@@ -1,11 +1,10 @@
 /* =========================================================================
    ALMACENAMIENTO PERSISTENTE (INDEXEDDB + BACKUP LOCAL + JSON EXPORT/IMPORT)
-   MODO 100% MANUAL: SIN LISTAS PRECARGADAS NI DESCARGAS AUTOMÁTICAS
    ========================================================================= */
 const IDB_NAME = 'iptv_pro_manual_db';
 const IDB_STORE = 'app_state_store';
-const IDB_KEY = 'main_state_manual_v2';
-const BACKUP_LS_KEY = 'iptv_pro_manual_backup_v2';
+const IDB_KEY = 'main_state_manual_v3';
+const BACKUP_LS_KEY = 'iptv_pro_manual_backup_v3';
 
 const DEFAULT_EPG_URL = '';
 
@@ -128,9 +127,6 @@ async function saveStateAsync(customState = null) {
         console.warn('[IPTV] Copia en localStorage omitida por tamaño:', err);
     }
 
-    if (!idbSaved && !localSaved) {
-        console.error('[IPTV] No hay almacenamiento persistente disponible');
-    }
     return idbSaved || localSaved;
 }
 

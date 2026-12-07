@@ -1,6 +1,5 @@
 /* =========================================================================
-   CONTROLADOR PRINCIPAL: NAVEGACIÓN, FAVORITOS, RECIENTES, D-PAD TV,
-   SLEEP TIMER, CONTROL PARENTAL PIN E INICIALIZACIÓN (100% MANUAL)
+   CONTROLADOR PRINCIPAL - CARGA PROGRESIVA DE CANALES AL AÑADIR LISTA
    ========================================================================= */
 let state = JSON.parse(JSON.stringify(DEFAULT_DATA));
 let currentView = 'playlists';
@@ -16,6 +15,7 @@ let openRowMenuId = null;
 let dpadIndex = -1;
 let sleepTimerHandle = null;
 let sleepTimerEndAt = 0;
+const loadingPlaylistsSet = new Set();
 
 function renderCurrentScreen() {
     const totalChannels = state.playlists.reduce((sum, p) => sum + (p.channels ? p.channels.length : 0), 0);
@@ -97,7 +97,9 @@ function openPlaylistChannels(playlistId) {
     document.getElementById('channelsListView').classList.remove('hidden');
 
     document.getElementById('headerMainTitle').textContent = pl.name;
-    document.getElementById('headerSubTitle').textContent = `Natural, ${(pl.channels || []).length} items`;
+    document.getElementById('headerSubTitle').textContent = loadingPlaylistsSet.has(pl.id)
+        ? `Cargando canales... (${(pl.channels || []).length} items)`
+        : `Natural, ${(pl.channels || []).length} items`;
 
     renderChannelsScreen();
 }
@@ -187,6 +189,7 @@ function renderPlaylistsScreen() {
     }
 
     filtered.forEach(pl => {
+        const isLoading = loadingPlaylistsSet.has(pl.id);
         const row = document.createElement('div');
         row.className = 'app-row dpad-focusable px-4 py-3.5 flex items-center justify-between gap-3.5 cursor-pointer relative';
         row.tabIndex = 0;
@@ -201,6 +204,9 @@ function renderPlaylistsScreen() {
         const lockBadgeHtml = pl.locked
             ? `<span class="text-xs" title="Protegida con PIN">🔒</span>`
             : '';
+        const statusText = isLoading
+            ? `⏳ Cargando canales... (${(pl.channels || []).length})`
+            : `${escapeHtml(pl.url)} (${(pl.channels || []).length})`;
 
         row.innerHTML = `
             <div class="w-12 h-12 rounded-full border-[2.5px] border-[#607D8B] bg-[#ECEFF1] flex items-center justify-center flex-shrink-0">
@@ -214,7 +220,7 @@ function renderPlaylistsScreen() {
                     <h2 class="text-[17px] font-normal truncate">${lockBadgeHtml} ${escapeHtml(pl.name)}</h2>
                     ${epgBadgeHtml}
                 </div>
-                <p class="text-xs app-text-sub truncate mt-0.5">${escapeHtml(pl.url)} (${(pl.channels || []).length})</p>
+                <p class="text-xs app-text-sub truncate mt-0.5">${statusText}</p>
             </div>
 
             <div class="row-menu-area relative flex-shrink-0">
@@ -240,6 +246,7 @@ function renderPlaylistsScreen() {
 function renderChannelsScreen() {
     let channels = [];
     let activePlId = openedPlaylistId;
+    let isLoading = false;
 
     if (openedPlaylistId === '__favorites__') {
         channels = state.favorites || [];
@@ -249,9 +256,12 @@ function renderChannelsScreen() {
         const pl = state.playlists.find(p => p.id === openedPlaylistId);
         if (!pl) { navigateToPlaylistsView(); return; }
         channels = pl.channels || [];
+        isLoading = loadingPlaylistsSet.has(pl.id);
     }
 
-    document.getElementById('headerSubTitle').textContent = `Natural, ${channels.length} items`;
+    document.getElementById('headerSubTitle').textContent = isLoading
+        ? `Cargando canales... (${channels.length} items)`
+        : `Natural, ${channels.length} items`;
 
     const categoriesSet = new Set(['TODOS LOS CANALES']);
     for (let i = 0; i < channels.length; i++) {
@@ -291,6 +301,15 @@ function renderChannelsScreen() {
 
     if (visibleChannels.length === 0) {
         loadMoreBox.classList.add('hidden');
+        if (isLoading) {
+            listContainer.innerHTML = `
+                <div class="p-12 text-center app-text-sub text-sm space-y-2">
+                    <div class="text-2xl">⏳</div>
+                    <p class="font-semibold">Cargando canales de la lista...</p>
+                </div>
+            `;
+            return;
+        }
         const currentPl = (!openedPlaylistId.startsWith('__'))
             ? state.playlists.find(p => p.id === openedPlaylistId)
             : null;
@@ -302,7 +321,7 @@ function renderChannelsScreen() {
 
         listContainer.innerHTML = `
             <div class="p-12 text-center app-text-sub text-sm space-y-3">
-                <p>No hay canales en esta vista todavía.</p>
+                <p>No se encontraron canales en esta vista.</p>
                 <div class="flex flex-wrap justify-center gap-2">
                     ${retryBtnHtml}
                     <button onclick="openAddModal('channel')" class="px-4 py-2 rounded-xl app-btn-accent text-xs font-bold">
@@ -483,17 +502,6 @@ function setSleepTimer(minutes) {
 // --- MODALES DE AÑADIR / EDITAR / BORRAR ---
 function openAddModal(defaultTab = 'playlist') {
     document.getElementById('addModal').classList.remove('hidden');
-    const progressEl = document.getElementById('newPlaylistProgressMsg');
-    if (progressEl) {
-        progressEl.classList.add('hidden');
-        progressEl.textContent = '⏳ Descargando lista de canales...';
-    }
-    const submitBtn = document.getElementById('submitNewPlaylistBtn');
-    if (submitBtn) {
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Guardar y Cargar Lista';
-    }
-
     const sel = document.getElementById('newChannelTargetPlaylist');
     sel.innerHTML = '';
     if (state.playlists.length === 0) {
@@ -537,95 +545,118 @@ function switchAddTab(tab) {
     });
 }
 
+async function createAndStreamPlaylistFromUrl(name, rawUrl) {
+    const cleanUrl = normalizePlaylistSourceUrl(rawUrl);
+    const newPl = {
+        id: 'pl_' + Date.now(),
+        name,
+        url: cleanUrl,
+        hasEpgBadge: false,
+        locked: false,
+        lastUpdated: new Date().toISOString(),
+        channels: []
+    };
+
+    state.playlists.push(newPl);
+    loadingPlaylistsSet.add(newPl.id);
+    await saveStateAsync();
+    openPlaylistChannels(newPl.id);
+    showToast(`⏳ Cargando canales de "${name}"...`);
+
+    const txt = await fetchTextWithCascade(cleanUrl);
+    if (!txt) {
+        loadingPlaylistsSet.delete(newPl.id);
+        renderCurrentScreen();
+        showToast('⚠️ No se pudo descargar la lista desde esa URL');
+        return newPl;
+    }
+
+    let parsed = [];
+    try {
+        parsed = parsePlaylistContent(txt);
+    } catch (err) {
+        loadingPlaylistsSet.delete(newPl.id);
+        renderCurrentScreen();
+        showToast('⚠️ Formato de lista no reconocido');
+        return newPl;
+    }
+
+    if (!parsed.length) {
+        loadingPlaylistsSet.delete(newPl.id);
+        renderCurrentScreen();
+        showToast('⚠️ La lista no contiene canales');
+        return newPl;
+    }
+
+    // Vuelca los canales en lotes para que se vean ir cargando en pantalla
+    const batchSize = 150;
+    newPl.channels = [];
+    for (let i = 0; i < parsed.length; i += batchSize) {
+        newPl.channels.push(...parsed.slice(i, i + batchSize));
+        if (currentView === 'channels' && openedPlaylistId === newPl.id) {
+            renderChannelsScreen();
+        } else if (currentView === 'playlists') {
+            renderPlaylistsScreen();
+        }
+        await new Promise(r => setTimeout(r, 25));
+    }
+
+    loadingPlaylistsSet.delete(newPl.id);
+    await saveStateAsync();
+    renderCurrentScreen();
+    showToast(`✅ ${newPl.channels.length} canales cargados y guardados en "${name}"`);
+    return newPl;
+}
+
 async function submitNewPlaylist(e) {
     e.preventDefault();
-    const nameInput = document.getElementById('newPlaylistName');
-    const urlInput = document.getElementById('newPlaylistUrl');
-    const progressEl = document.getElementById('newPlaylistProgressMsg');
-    const submitBtn = document.getElementById('submitNewPlaylistBtn');
-
-    const name = nameInput.value.trim();
-    const rawUrl = urlInput.value.trim();
-    if (!name || !rawUrl) return;
-    if (!/^https?:\/\//i.test(rawUrl)) {
+    const name = document.getElementById('newPlaylistName').value.trim();
+    const url = document.getElementById('newPlaylistUrl').value.trim();
+    if (!name || !url) return;
+    if (!/^https?:\/\//i.test(url)) {
         showToast('La URL debe empezar por http:// o https://');
         return;
     }
 
-    const cleanUrl = normalizePlaylistSourceUrl(rawUrl);
-
-    if (submitBtn) {
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Descargando...';
-    }
-    if (progressEl) {
-        progressEl.className = 'px-3 py-2 rounded-xl bg-sky-500/15 text-sky-600 font-semibold text-xs';
-        progressEl.textContent = `⏳ Descargando canales desde ${cleanUrl}...`;
-        progressEl.classList.remove('hidden');
-    }
-
-    try {
-        const txt = await fetchTextWithCascade(cleanUrl);
-        if (!txt) {
-            throw new Error('El servidor bloqueó la descarga (CORS) o la URL no devolvió una lista M3U/JSON.');
-        }
-
-        const parsed = parsePlaylistContent(txt);
-        if (!parsed || parsed.length === 0) {
-            throw new Error('La URL respondió, pero no contenía ningún enlace de canal válido.');
-        }
-
-        const newPl = {
-            id: 'pl_' + Date.now(),
-            name,
-            url: cleanUrl,
-            hasEpgBadge: false,
-            locked: false,
-            lastUpdated: new Date().toISOString(),
-            channels: parsed
-        };
-
-        state.playlists.push(newPl);
-        await saveStateAsync();
-        e.target.reset();
-        closeAddModal();
-        openPlaylistChannels(newPl.id);
-        showToast(`✅ ${parsed.length} canales descargados y guardados en "${name}"`);
-    } catch (err) {
-        const msg = err.message || 'No se pudo descargar la lista.';
-        if (progressEl) {
-            progressEl.className = 'px-3 py-2.5 rounded-xl bg-red-500/15 text-red-600 font-semibold text-xs leading-relaxed';
-            progressEl.innerHTML = `❌ ${escapeHtml(msg)}<br><span class="opacity-80">Si esta URL requiere navegador directo, ábrela en otra pestaña y pega su contenido en la pestaña <b>Archivo / M3U</b>.</span>`;
-            progressEl.classList.remove('hidden');
-        }
-        showToast('❌ ' + msg);
-    } finally {
-        if (submitBtn) {
-            submitBtn.disabled = false;
-            submitBtn.textContent = 'Guardar y Cargar Lista';
-        }
-    }
+    e.target.reset();
+    closeAddModal();
+    await createAndStreamPlaylistFromUrl(name, url);
 }
 
 async function reloadSpecificPlaylist(playlistId) {
     const pl = state.playlists.find(p => p.id === playlistId);
     if (!pl || pl.url.startsWith('local://')) return;
-    showToast(`⏳ Descargando ${pl.name}...`);
+
+    loadingPlaylistsSet.add(pl.id);
+    renderCurrentScreen();
+    showToast(`⏳ Cargando canales de ${pl.name}...`);
+
     const txt = await fetchTextWithCascade(pl.url);
     if (txt) {
         try {
             const parsed = parsePlaylistContent(txt);
             if (parsed.length > 0) {
                 const manual = (pl.channels || []).filter(c => c.isManual);
-                pl.channels = [...manual, ...parsed];
+                pl.channels = [...manual];
+                const batchSize = 150;
+                for (let i = 0; i < parsed.length; i += batchSize) {
+                    pl.channels.push(...parsed.slice(i, i + batchSize));
+                    if (currentView === 'channels' && openedPlaylistId === pl.id) {
+                        renderChannelsScreen();
+                    }
+                    await new Promise(r => setTimeout(r, 25));
+                }
                 pl.lastUpdated = new Date().toISOString();
+                loadingPlaylistsSet.delete(pl.id);
                 await saveStateAsync();
                 renderCurrentScreen();
-                showToast(`✅ ${pl.channels.length} canales actualizados y guardados`);
+                showToast(`✅ ${pl.channels.length} canales cargados y guardados`);
                 return;
             }
         } catch (err) {}
     }
+    loadingPlaylistsSet.delete(pl.id);
+    renderCurrentScreen();
     showToast('❌ No se pudo descargar la lista desde esa URL');
 }
 
