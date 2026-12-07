@@ -1,0 +1,66 @@
+/* =========================================================================
+   IPTV PRO ULTRA - MODO TV / FOCO D-PAD / MULTIVISTA / ASPECT RATIO
+   ========================================================================= */
+
+/* Foco visible para navegación con cruceta D-Pad de mando TV o teclado */
+.dpad-focusable:focus,
+.dpad-selected {
+    outline: 3px solid #38BDF8 !important;
+    outline-offset: -3px;
+    background-color: var(--bg-hover) !important;
+    box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.45);
+}
+
+body.tv-large-ui {
+    font-size: 1.15rem;
+}
+
+body.tv-large-ui .app-row {
+    padding-top: 1.05rem;
+    padding-bottom: 1.05rem;
+}
+
+/* Modos de relación de aspecto del vídeo */
+video.aspect-contain {
+    object-fit: contain !important;
+}
+
+video.aspect-cover {
+    object-fit: cover !important;
+}
+
+video.aspect-fill {
+    object-fit: fill !important;
+}
+
+/* Indicador OSD táctil (Volumen / Brillo) */
+.gesture-osd {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    background: rgba(15, 23, 42, 0.85);
+    color: #fff;
+    padding: 0.65rem 1.1rem;
+    border-radius: 0.85rem;
+    font-weight: 800;
+    font-size: 0.9rem;
+    pointer-events: none;
+    z-index: 30;
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    backdrop-filter: blur(6px);
+}
+
+/* Vista doble (Multivista) */
+.multiview-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 2px;
+    background: #000;
+}
+
+@media (min-width: 768px) {
+    .multiview-grid.dual-active {
+        grid-template-columns: 1fr 1fr;
+    }
+}

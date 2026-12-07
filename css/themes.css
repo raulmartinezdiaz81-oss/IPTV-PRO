@@ -1,0 +1,82 @@
+/* =========================================================================
+   IPTV PRO ULTRA - VARIABLES DE TEMA Y ESTILOS BASE
+   ========================================================================= */
+:root {
+    --header-bg: #455A64;
+    --header-text: #FFFFFF;
+    --header-sub: rgba(255, 255, 255, 0.78);
+    --bg-main: #FAFAFA;
+    --bg-card: #FFFFFF;
+    --bg-hover: #F1F5F9;
+    --text-main: #111827;
+    --text-sub: #6B7280;
+    --accent: #455A64;
+    --accent-text: #FFFFFF;
+    --border-color: #E5E7EB;
+}
+
+body {
+    font-family: 'Roboto', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+    background-color: var(--bg-main);
+    color: var(--text-main);
+    -webkit-tap-highlight-color: transparent;
+    transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.app-header {
+    background-color: var(--header-bg);
+    color: var(--header-text);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+
+.app-header-sub {
+    color: var(--header-sub);
+}
+
+.app-card {
+    background-color: var(--bg-card);
+    border-color: var(--border-color);
+}
+
+.app-row {
+    background-color: var(--bg-card);
+    border-bottom: 1px solid var(--border-color);
+    transition: background-color 0.15s ease, transform 0.12s ease;
+}
+
+.app-row:hover, .app-row:active {
+    background-color: var(--bg-hover);
+}
+
+.app-text-sub {
+    color: var(--text-sub);
+}
+
+.app-border {
+    border-color: var(--border-color);
+}
+
+.app-btn-accent {
+    background-color: var(--accent);
+    color: var(--accent-text);
+}
+
+.app-btn-accent:hover {
+    filter: brightness(1.08);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+    display: none;
+}
+.no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+}
+
+@keyframes pulseLive {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+}
+.live-dot {
+    animation: pulseLive 1.5s infinite;
+}
