@@ -1,5 +1,5 @@
 /* =========================================================================
-   DESCARGA INTELIGENTE, PARSEO Y CARGA PROGRESIVA DE CANALES
+   DESCARGA Y PARSEO DE LISTAS M3U / JSON
    ========================================================================= */
 function normalizePlaylistSourceUrl(rawUrl) {
     let url = String(rawUrl || '').trim();
@@ -23,29 +23,6 @@ function normalizePlaylistSourceUrl(rawUrl) {
     return url;
 }
 
-function isValidPlaylistPayload(text, allowXml = false) {
-    if (!text) return false;
-    const clean = text.replace(/^\uFEFF/, '').trim();
-    if (clean.length < 10) return false;
-    if (/^<!doctype html|^<html/i.test(clean)) return false;
-
-    if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) return true;
-    if (clean.startsWith('{') || clean.startsWith('[')) {
-        try {
-            JSON.parse(clean);
-            return true;
-        } catch {
-            return false;
-        }
-    }
-    if (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) return true;
-
-    const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
-    if (lines.some(l => /^https?:\/\//i.test(l))) return true;
-
-    return false;
-}
-
 async function fetchTextWithCascade(targetUrl, allowXml = false) {
     const normalizedUrl = normalizePlaylistSourceUrl(targetUrl);
     if (!normalizedUrl || !/^https?:\/\//i.test(normalizedUrl)) return null;
@@ -64,7 +41,7 @@ async function fetchTextWithCascade(targetUrl, allowXml = false) {
         let timer;
         try {
             const controller = new AbortController();
-            timer = setTimeout(() => controller.abort(), 16000);
+            timer = setTimeout(() => controller.abort(), 14000);
             const res = await fetch(item.url, {
                 method: 'GET',
                 cache: 'no-store',
@@ -82,11 +59,18 @@ async function fetchTextWithCascade(targetUrl, allowXml = false) {
             }
 
             const clean = String(text || '').replace(/^\uFEFF/, '').trim();
-            if (isValidPlaylistPayload(clean, allowXml)) {
+            if (clean && (
+                clean.startsWith('#EXTM3U') ||
+                clean.includes('#EXTINF:') ||
+                clean.startsWith('{') ||
+                clean.startsWith('[') ||
+                (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) ||
+                /^https?:\/\//im.test(clean)
+            )) {
                 return clean;
             }
         } catch (err) {
-            console.warn('[IPTV] Falló fuente:', item.url);
+            // Siguiente intento
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -99,7 +83,11 @@ function parsePlaylistContent(rawText) {
     if (!clean) return [];
 
     if (clean.startsWith('{') || clean.startsWith('[')) {
-        return parseJsonPlaylist(JSON.parse(clean));
+        try {
+            return parseJsonPlaylist(JSON.parse(clean));
+        } catch (e) {
+            return [];
+        }
     }
 
     if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) {
@@ -117,7 +105,7 @@ function parsePlaylistContent(rawText) {
         }));
     }
 
-    throw new Error('El contenido descargado no es una lista M3U o JSON válida.');
+    return [];
 }
 
 function parseJsonPlaylist(jsonData) {

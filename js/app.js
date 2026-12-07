@@ -561,36 +561,12 @@ async function createAndStreamPlaylistFromUrl(name, rawUrl) {
     loadingPlaylistsSet.add(newPl.id);
     await saveStateAsync();
     openPlaylistChannels(newPl.id);
-    showToast(`⏳ Cargando canales de "${name}"...`);
 
     const txt = await fetchTextWithCascade(cleanUrl);
-    if (!txt) {
-        loadingPlaylistsSet.delete(newPl.id);
-        renderCurrentScreen();
-        showToast('⚠️ No se pudo descargar la lista desde esa URL');
-        return newPl;
-    }
+    const parsed = txt ? parsePlaylistContent(txt) : [];
 
-    let parsed = [];
-    try {
-        parsed = parsePlaylistContent(txt);
-    } catch (err) {
-        loadingPlaylistsSet.delete(newPl.id);
-        renderCurrentScreen();
-        showToast('⚠️ Formato de lista no reconocido');
-        return newPl;
-    }
-
-    if (!parsed.length) {
-        loadingPlaylistsSet.delete(newPl.id);
-        renderCurrentScreen();
-        showToast('⚠️ La lista no contiene canales');
-        return newPl;
-    }
-
-    // Vuelca los canales en lotes para que se vean ir cargando en pantalla
-    const batchSize = 150;
     newPl.channels = [];
+    const batchSize = 150;
     for (let i = 0; i < parsed.length; i += batchSize) {
         newPl.channels.push(...parsed.slice(i, i + batchSize));
         if (currentView === 'channels' && openedPlaylistId === newPl.id) {
@@ -598,13 +574,12 @@ async function createAndStreamPlaylistFromUrl(name, rawUrl) {
         } else if (currentView === 'playlists') {
             renderPlaylistsScreen();
         }
-        await new Promise(r => setTimeout(r, 25));
+        await new Promise(r => setTimeout(r, 20));
     }
 
     loadingPlaylistsSet.delete(newPl.id);
     await saveStateAsync();
     renderCurrentScreen();
-    showToast(`✅ ${newPl.channels.length} canales cargados y guardados en "${name}"`);
     return newPl;
 }
 
@@ -613,10 +588,6 @@ async function submitNewPlaylist(e) {
     const name = document.getElementById('newPlaylistName').value.trim();
     const url = document.getElementById('newPlaylistUrl').value.trim();
     if (!name || !url) return;
-    if (!/^https?:\/\//i.test(url)) {
-        showToast('La URL debe empezar por http:// o https://');
-        return;
-    }
 
     e.target.reset();
     closeAddModal();
