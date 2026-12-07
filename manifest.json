@@ -1,0 +1,10 @@
+{
+  "name": "IPTV Pro & TDT Player Ultra",
+  "short_name": "IPTV Pro",
+  "description": "Reproductor IPTV y TDT modular con EPG, Favoritos, Mando QR y Modo TV",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#0F172A",
+  "theme_color": "#455A64",
+  "icons": []
+}

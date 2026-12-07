@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="referrer" content="no-referrer">
+    <title>IPTV Pro & TDT Player Ultra</title>
+    <link rel="manifest" href="./manifest.json">
+    <link rel="stylesheet" href="./css/themes.css">
+    <link rel="stylesheet" href="./css/tv-mode.css">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- HLS.js estable -->
+    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15"></script>
+    <!-- MPEGTS.js para streams .ts directos -->
+    <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+    <!-- DASH.js para streams .mpd -->
+    <script src="https://cdn.dashjs.org/latest/dash.all.min.js"></script>
+    <!-- Generador QR real en cliente -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <!-- Tipografía Roboto / Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+</head>
+<body class="min-h-screen flex flex-col select-none">
+
+    <!-- Input oculto para importar backups JSON -->
+    <input id="importBackupFileInput" type="file" accept=".json" class="hidden" onchange="handleImportBackupFile(event)">
+
+    <!-- ===================================================================== -->
+    <!-- MODO 1: INTERFAZ MANDO REMOTO MÓVIL (CUANDO SE ESCANEA EL QR ?remote=) -->
+    <!-- ===================================================================== -->
+    <div id="mobileRemoteModeView" class="hidden min-h-screen flex flex-col bg-slate-950 text-white">
+        <header class="bg-[#455A64] px-4 py-4 shadow-lg flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xl">📱</div>
+                <div>
+                    <h1 class="font-bold text-base leading-tight">Mando & Teclado TV</h1>
+                    <p id="remoteRoomLabel" class="text-xs text-slate-200">Conectando a pantalla...</p>
+                </div>
+            </div>
+            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
+                ● Enlazado
+            </span>
+        </header>
+
+        <main class="flex-1 max-w-lg w-full mx-auto p-4 space-y-4">
+            <!-- Cruceta D-Pad Virtual para manejar la TV -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
+                <div class="flex items-center justify-between">
+                    <h2 class="font-bold text-xs uppercase tracking-wider text-sky-400">🎮 Cruceta D-Pad & Reproducción</h2>
+                    <button onclick="sendRemoteCommand('FULLSCREEN')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] font-bold">⛶ Pantalla Completa</button>
+                </div>
+                <div class="grid grid-cols-3 gap-2 max-w-[230px] mx-auto text-sm font-extrabold">
+                    <div></div>
+                    <button onclick="sendRemoteCommand('DPAD_UP')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950">▲</button>
+                    <div></div>
+                    <button onclick="sendRemoteCommand('PREV_CH')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950 text-xs">⏮ CH-</button>
+                    <button onclick="sendRemoteCommand('DPAD_OK')" class="py-3.5 rounded-xl bg-sky-500 text-slate-950 shadow-lg">OK</button>
+                    <button onclick="sendRemoteCommand('NEXT_CH')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950 text-xs">CH+ ⏭</button>
+                    <button onclick="sendRemoteCommand('DPAD_BACK')" class="py-3 rounded-xl bg-slate-800 text-xs">↩ Volver</button>
+                    <button onclick="sendRemoteCommand('DPAD_DOWN')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950">▼</button>
+                    <button onclick="sendRemoteCommand('PLAY_PAUSE')" class="py-3 rounded-xl bg-slate-800 text-xs">⏯ Pausa</button>
+                </div>
+                <div class="grid grid-cols-3 gap-2 pt-1 text-xs font-bold">
+                    <button onclick="sendRemoteCommand('VOL_DOWN')" class="py-2.5 rounded-xl bg-slate-800">🔉 Vol -</button>
+                    <button onclick="sendRemoteCommand('TOGGLE_MUTE')" class="py-2.5 rounded-xl bg-slate-800">🔇 Mute</button>
+                    <button onclick="sendRemoteCommand('VOL_UP')" class="py-2.5 rounded-xl bg-slate-800">🔊 Vol +</button>
+                </div>
+            </section>
+
+            <!-- Enviar enlace suelto -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
+                <h2 class="font-bold text-xs uppercase tracking-wider text-emerald-400">🚀 Enviar Canal o Enlace a la TV</h2>
+                <input id="remoteChannelName" type="text" placeholder="Nombre (ej: La 1, Partido HD...)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
+                <input id="remoteChannelUrl" type="url" placeholder="https://... (.m3u8, .mpd, .ts o .html)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="sendRemoteCommand('PLAY_URL')" class="py-3 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs uppercase">
+                        ▶ Reproducir Ya
+                    </button>
+                    <button onclick="sendRemoteCommand('ADD_CHANNEL')" class="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs uppercase">
+                        ➕ Guardar en Lista
+                    </button>
+                </div>
+            </section>
+
+            <!-- Enviar lista M3U o lote de enlaces -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
+                <h2 class="font-bold text-xs uppercase tracking-wider text-amber-400">📋 Enviar Lista M3U o Bloque de Enlaces</h2>
+                <input id="remotePlaylistName" type="text" placeholder="Nombre de la lista" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none">
+                <input id="remotePlaylistUrl" type="url" placeholder="https://www.tdtchannels.com/lists/tv.m3u8" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none">
+                <button onclick="sendRemoteCommand('ADD_PLAYLIST')" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs uppercase">
+                    📥 Enviar URL de Lista
+                </button>
+                <textarea id="remoteBatchTextarea" rows="3" placeholder="O pega varios enlaces http/https de golpe (uno por línea)..." class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none"></textarea>
+                <button onclick="sendRemoteCommand('BATCH_URLS')" class="w-full py-2.5 rounded-xl bg-indigo-500 text-white font-extrabold text-xs uppercase">
+                    📦 Enviar Bloque de Enlaces
+                </button>
+            </section>
+
+            <!-- Buscador remoto -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2 shadow-xl">
+                <h2 class="font-bold text-xs uppercase tracking-wider text-purple-400">🔍 Buscar Canal en la TV</h2>
+                <div class="flex gap-2">
+                    <input id="remoteSearchQuery" type="text" placeholder="Buscar canal..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none">
+                    <button onclick="sendRemoteCommand('SEARCH')" class="px-4 py-2.5 rounded-xl bg-purple-600 font-bold text-xs">
+                        Buscar
+                    </button>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODO 2: APLICACIÓN PRINCIPAL                                          -->
+    <!-- ===================================================================== -->
+    <div id="mainAppShell" class="min-h-screen flex flex-col">
+
+        <!-- BARRA SUPERIOR -->
+        <header class="app-header sticky top-0 z-30">
+            <div class="max-w-5xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <button id="headerMenuBtn" onclick="openSideDrawer()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition flex-shrink-0" title="Menú">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
+                        </svg>
+                    </button>
+
+                    <button id="headerBackBtn" onclick="navigateToPlaylistsView()" class="hidden p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition flex-shrink-0" title="Volver a listas">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
+                        </svg>
+                    </button>
+
+                    <div id="headerTitleBlock" class="min-w-0 flex-1">
+                        <h1 id="headerMainTitle" class="text-[18px] sm:text-xl font-medium leading-tight truncate">Listas de reproducción</h1>
+                        <p id="headerSubTitle" class="text-xs app-header-sub leading-tight truncate mt-0.5">todos los registros</p>
+                    </div>
+
+                    <div id="headerSearchBlock" class="hidden flex-1 flex items-center gap-2 bg-white/15 rounded-lg px-3 py-1.5">
+                        <input id="globalSearchInput" type="text" oninput="handleSearchInput(this.value)" placeholder="Buscar..." class="w-full bg-transparent text-white placeholder-white/70 text-sm focus:outline-none">
+                        <button onclick="closeSearchBar()" class="text-white/80 hover:text-white text-sm font-bold px-1">✕</button>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
+                    <button onclick="toggleSearchBar()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" title="Buscar">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z"/>
+                        </svg>
+                    </button>
+
+                    <button onclick="openQrRemoteModal()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition relative" title="Mando QR desde Móvil">
+                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v3h-3v-3zm4-3h3v3h-3v-3zm0 4h3v3h-3v-3z"/>
+                        </svg>
+                        <span id="qrConnectedBadge" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>
+                    </button>
+
+                    <button onclick="openAddModal()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" title="Añadir lista M3U o canal">
+                        <div class="w-6 h-6 rounded-full bg-white text-[#455A64] flex items-center justify-center shadow-sm">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
+                            </svg>
+                        </div>
+                    </button>
+
+                    <div class="relative">
+                        <button onclick="toggleHeaderOverflowMenu(event)" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" title="Más opciones">
+                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
+                                <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
+                            </svg>
+                        </button>
+                        <div id="headerOverflowMenu" class="hidden absolute right-0 mt-1 w-60 rounded-xl app-card border app-border shadow-2xl py-1.5 z-50 text-sm">
+                            <button onclick="syncTdtChannelsFull(false); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>🔄</span> Actualizar TDTChannels
+                            </button>
+                            <button onclick="loadEpgGuide(null, false); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>📅</span> Actualizar Guía EPG
+                            </button>
+                            <button onclick="openSkinsModal(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>🎨</span> Cambiar Skin (20 temas)
+                            </button>
+                            <button onclick="toggleTvLargeUi(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>📺</span> Alternar Modo TV Grande
+                            </button>
+                            <div class="border-t app-border my-1"></div>
+                            <button onclick="exportBackupJson(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>💾</span> Exportar Backup (.json)
+                            </button>
+                            <button onclick="triggerImportBackupJson(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>📂</span> Restaurar Backup (.json)
+                            </button>
+                            <button onclick="openVpnModal(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
+                                <span>🛡️</span> Ajustes EPG / Túnel CORS
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- BARRA HORIZONTAL DE CATEGORÍAS -->
+            <div id="categoriesTabBar" class="hidden max-w-5xl mx-auto overflow-x-auto no-scrollbar border-t border-white/10">
+                <div id="categoriesTabList" class="flex items-center px-2"></div>
+            </div>
+        </header>
+
+        <!-- AVISO SI SE ABRE DESDE CONTENT:// EN ANDROID -->
+        <div id="contentUriWarningBar" class="hidden bg-sky-950 border-b border-sky-800 text-sky-100 px-4 py-2.5 text-xs">
+            <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+                <div>
+                    <strong>Modo Archivo Local (content://):</strong> Túnel CORS automático activado. Si lo subes a un servidor web (HTTP/HTTPS), funcionarán además el Service Worker y el mando QR.
+                </div>
+                <button onclick="document.getElementById('contentUriWarningBar').classList.add('hidden')" class="px-2.5 py-1 rounded bg-white/15 font-bold">Entendido</button>
+            </div>
+        </div>
+
+        <!-- BARRA DE ESTADO DE CARGA EN CASCADA -->
+        <div id="tdtSyncProgressBar" class="hidden bg-amber-50 border-b border-amber-200 text-amber-900 px-4 py-2 text-xs">
+            <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2">
+                    <svg class="animate-spin h-4 w-4 text-amber-700 flex-shrink-0" viewBox="0 0 24 24">
+                        <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" fill="none"></circle>
+                        <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z"></path>
+                    </svg>
+                    <span id="tdtSyncProgressText">Descargando todos los canales...</span>
+                </div>
+                <button onclick="openAddModal('paste')" class="font-bold underline flex-shrink-0">Importar M3U manual</button>
+            </div>
+        </div>
+
+        <!-- ================================================================= -->
+        <!-- REPRODUCTOR INTEGRADO EN LA PARTE SUPERIOR                        -->
+        <!-- ================================================================= -->
+        <section id="activePlayerPanel" class="hidden bg-black text-white border-b border-slate-800 shadow-xl">
+            <div class="max-w-5xl mx-auto">
+                <div class="px-3 py-2 bg-slate-900 flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0 flex-1">
+                        <button onclick="closeVideoPlayer()" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Cerrar reproductor">
+                            ✕
+                        </button>
+                        <span class="w-2 h-2 rounded-full bg-red-500 live-dot flex-shrink-0"></span>
+                        <span id="playerChannelName" class="font-bold text-sm truncate">Canal en directo</span>
+                        <span id="playerEngineBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 flex-shrink-0">
+                            HLS
+                        </span>
+                    </div>
+
+                    <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
+                        <button onclick="zapChannel(-1)" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Anterior">⏮</button>
+                        <button onclick="zapChannel(1)" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Siguiente">⏭</button>
+                        <button onclick="cycleAspectRatio()" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Relación de aspecto">📐</button>
+                        <button onclick="togglePictureInPicture()" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Picture-in-Picture">🗗</button>
+                        <a id="playerExternalIntentBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold" title="Abrir fuera / VLC">
+                            ↗ VLC
+                        </a>
+                        <button onclick="togglePlayerFullscreen()" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Pantalla completa">⛶</button>
+                    </div>
+                </div>
+
+                <div id="playerViewport" class="relative w-full aspect-video max-h-[62vh] bg-black flex items-center justify-center overflow-hidden">
+                    <video id="html5VideoPlayer" class="w-full h-full aspect-contain" controls playsinline autoplay></video>
+                    <iframe id="webIframePlayer" class="hidden w-full h-full border-0 bg-white" allowfullscreen allow="autoplay; encrypted-media; fullscreen"></iframe>
+
+                    <!-- OSD Táctil Volumen / Brillo -->
+                    <div id="playerGestureOsd" class="hidden gesture-osd">🔊 Volumen: 100%</div>
+
+                    <!-- Overlay compacto cuando falla la reproducción -->
+                    <div id="playerFallbackOverlay" class="hidden absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-4 text-center">
+                        <p id="fallbackReasonText" class="text-xs sm:text-sm font-bold text-amber-300 mb-3 max-w-md">
+                            El servidor del canal bloquea la reproducción en este visor.
+                        </p>
+                        <div class="flex flex-wrap justify-center gap-2">
+                            <button onclick="cycleNextTunnelProxy()" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">
+                                🔄 Probar otro Túnel CORS
+                            </button>
+                            <button onclick="forcePlayerMode('hls')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">HLS</button>
+                            <button onclick="forcePlayerMode('mpegts')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">TS</button>
+                            <button onclick="forcePlayerMode('native')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">Nativo</button>
+                            <a id="fallbackOpenExternalBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-sky-500 text-slate-950 text-xs font-extrabold">
+                                ↗ Abrir fuera / VLC
+                            </a>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Barra inferior de motores, pistas de audio/subtítulos y túneles -->
+                <div class="px-3 py-2 bg-slate-950 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <span>Motor:</span>
+                        <button data-engine-btn="hls" onclick="forcePlayerMode('hls')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">HLS.js</button>
+                        <button data-engine-btn="mpegts" onclick="forcePlayerMode('mpegts')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">MPEG-TS</button>
+                        <button data-engine-btn="dash" onclick="forcePlayerMode('dash')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">DASH</button>
+                        <button data-engine-btn="native" onclick="forcePlayerMode('native')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">Nativo</button>
+                        <button data-engine-btn="iframe" onclick="forcePlayerMode('iframe')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">Web (.html)</button>
+                        <button onclick="cycleNextTunnelProxy()" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">Túnel CORS</button>
+                        <select id="playerAudioTrackSelect" onchange="changeHlsAudioTrack(this.value)" class="hidden bg-slate-900 text-white border border-slate-700 rounded px-1.5 py-0.5"></select>
+                        <select id="playerSubTrackSelect" onchange="changeHlsSubtitleTrack(this.value)" class="hidden bg-slate-900 text-white border border-slate-700 rounded px-1.5 py-0.5"></select>
+                    </div>
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span id="activeMemoryEngineLabel" class="text-sky-300 font-semibold flex-shrink-0">Motor: Web (.html)</span>
+                        <span id="playerUrlCaption" class="truncate max-w-[160px] sm:max-w-xs"></span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ================================================================= -->
+        <!-- CONTENIDO PRINCIPAL                                               -->
+        <!-- ================================================================= -->
+        <main class="flex-1 max-w-5xl w-full mx-auto">
+            <div id="playlistsListView" class="divide-y app-border"></div>
+            <div id="channelsListView" class="hidden divide-y app-border"></div>
+            <div id="loadMoreChannelsBox" class="hidden p-4 text-center">
+                <button onclick="loadMoreVisibleChannels()" class="px-5 py-2.5 rounded-xl app-btn-accent text-xs font-bold shadow">
+                    Mostrar más canales...
+                </button>
+            </div>
+        </main>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MENÚ LATERAL DESLIZABLE (DRAWER)                                      -->
+    <!-- ===================================================================== -->
+    <div id="sideDrawerOverlay" class="hidden fixed inset-0 z-50 flex">
+        <div onclick="closeSideDrawer()" class="fixed inset-0 bg-black/50"></div>
+        <aside class="relative w-72 max-w-[82vw] app-card h-full shadow-2xl flex flex-col z-10 overflow-y-auto">
+            <div class="app-header p-5">
+                <div class="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-2xl mb-3">📺</div>
+                <div class="font-bold text-base">IPTV Pro & TDT Ultra</div>
+                <div id="drawerStatsSubtitle" class="text-xs app-header-sub mt-0.5">IndexedDB • Listas Ilimitadas</div>
+            </div>
+
+            <nav class="p-2 space-y-1 text-sm flex-1">
+                <button onclick="navigateToPlaylistsView(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>📋</span> Listas de reproducción
+                </button>
+                <button onclick="openPlaylistChannels('__favorites__'); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>⭐</span> Canales Favoritos
+                </button>
+                <button onclick="openPlaylistChannels('__recents__'); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>🕒</span> Vistos Recientemente
+                </button>
+                <button onclick="openTdtPlaylistDirectly(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>🇪🇸</span> Canales TDT España
+                </button>
+                <button onclick="openQrRemoteModal(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>📱</span> Mando & Teclado QR Móvil
+                </button>
+                <button onclick="openSkinsModal(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>🎨</span> Personalizar Skin (20 temas)
+                </button>
+                <button onclick="toggleTvLargeUi(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span id="drawerTvModeLabel">📺 Modo TV: Desactivado</span>
+                </button>
+
+                <!-- Temporizador de apagado rápido -->
+                <div class="px-3.5 py-2.5 rounded-xl border app-border mx-1 my-1 space-y-1.5 text-xs">
+                    <div class="flex items-center justify-between font-bold">
+                        <span>⏱️ Temporizador apagado</span>
+                        <span id="sleepTimerStatusBadge" class="text-sky-600">Apagado</span>
+                    </div>
+                    <div class="grid grid-cols-4 gap-1">
+                        <button onclick="setSleepTimer(0)" class="py-1 rounded border app-border hover:bg-black/5">Off</button>
+                        <button onclick="setSleepTimer(15)" class="py-1 rounded border app-border hover:bg-black/5">15m</button>
+                        <button onclick="setSleepTimer(30)" class="py-1 rounded border app-border hover:bg-black/5">30m</button>
+                        <button onclick="setSleepTimer(60)" class="py-1 rounded border app-border hover:bg-black/5">60m</button>
+                    </div>
+                </div>
+
+                <div class="border-t app-border my-2"></div>
+                <button onclick="exportBackupJson(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>💾</span> Exportar Copia (.json)
+                </button>
+                <button onclick="triggerImportBackupJson(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>📂</span> Importar Copia (.json)
+                </button>
+                <button onclick="openVpnModal(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
+                    <span>🛡️</span> EPG, Túnel CORS & VPN
+                </button>
+            </nav>
+
+            <div class="p-4 border-t app-border text-xs app-text-sub flex items-center justify-between">
+                <span id="drawerActiveSkinName">Skin: IPTV Pro Clásico</span>
+                <button onclick="resetDefaultSettings()" class="text-red-500 font-semibold hover:underline">Restaurar</button>
+            </div>
+        </aside>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL CÓDIGO QR PARA ESCRIBIR / ENVIAR DESDE EL MÓVIL                 -->
+    <!-- ===================================================================== -->
+    <div id="qrRemoteModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="app-card border app-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+            <div class="app-header px-5 py-4 flex items-center justify-between">
+                <div class="flex items-center gap-2.5">
+                    <span class="text-xl">📱</span>
+                    <div>
+                        <h3 class="font-bold text-base">Mando & Teclado QR Móvil</h3>
+                        <p class="text-xs app-header-sub">Escanea con la cámara de tu teléfono</p>
+                    </div>
+                </div>
+                <button onclick="closeQrRemoteModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
+            </div>
+
+            <div class="p-5 flex flex-col items-center text-center space-y-4">
+                <div class="p-4 bg-white rounded-2xl shadow-md border border-slate-200">
+                    <div id="qrCodeCanvasBox" class="w-48 h-48 flex items-center justify-center"></div>
+                </div>
+
+                <div class="space-y-1">
+                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-xs font-bold">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 live-dot"></span>
+                        Sala activa: <span id="qrRoomCodeDisplay" class="font-mono">...</span>
+                    </div>
+                    <p class="text-xs app-text-sub max-w-xs mx-auto pt-1">
+                        Controla la TV con cruceta D-Pad, cambia volumen o envía enlaces y listas M3U desde el móvil al instante.
+                    </p>
+                </div>
+
+                <div class="w-full flex items-center gap-2 pt-1">
+                    <input id="qrShareUrlInput" type="text" readonly class="flex-1 px-3 py-2 rounded-xl border app-border text-xs font-mono app-text-sub bg-black/5 focus:outline-none">
+                    <button onclick="copyQrRemoteUrl()" class="px-3.5 py-2 rounded-xl app-btn-accent text-xs font-bold">
+                        Copiar
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 20 SKINS PERSONALIZABLES                                        -->
+    <!-- ===================================================================== -->
+    <div id="skinsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
+        <div class="app-card border app-border rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
+            <div class="app-header px-5 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="font-bold text-base sm:text-lg">🎨 Personalizar Apariencia (20 Skins)</h3>
+                    <p class="text-xs app-header-sub">Elige el estilo visual que prefieras</p>
+                </div>
+                <button onclick="closeSkinsModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
+            </div>
+
+            <div id="skinsGalleryGrid" class="p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+
+            <div class="px-5 py-3 border-t app-border flex items-center justify-between text-xs">
+                <span id="skinsModalCurrentLabel" class="font-semibold app-text-sub">Skin: IPTV Pro Clásico</span>
+                <button onclick="closeSkinsModal()" class="px-5 py-2 rounded-xl app-btn-accent font-bold">Listo</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL AÑADIR                                                          -->
+    <!-- ===================================================================== -->
+    <div id="addModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="app-card border app-border rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
+            <div class="app-header px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-bold text-base">Añadir a IPTV Pro Ultra</h3>
+                <button onclick="closeAddModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
+            </div>
+
+            <div class="grid grid-cols-3 border-b app-border text-xs font-bold">
+                <button id="addTabPlaylist" onclick="switchAddTab('playlist')" class="py-3 border-b-2 transition">📋 Lista URL</button>
+                <button id="addTabChannel" onclick="switchAddTab('channel')" class="py-3 border-b-2 transition">📺 Canal Suelto</button>
+                <button id="addTabPaste" onclick="switchAddTab('paste')" class="py-3 border-b-2 transition">📄 Archivo / M3U</button>
+            </div>
+
+            <form id="addFormPlaylist" onsubmit="submitNewPlaylist(event)" class="p-5 space-y-4 text-xs">
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre de la lista</label>
+                    <input id="newPlaylistName" type="text" required placeholder="Ej: TDTChannels, Deportes..." class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">URL de la lista (.m3u / .m3u8 / .json)</label>
+                    <input id="newPlaylistUrl" type="url" required placeholder="https://www.tdtchannels.com/lists/tv.m3u8" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Guardar Lista</button>
+                </div>
+            </form>
+
+            <form id="addFormChannel" onsubmit="submitNewChannel(event)" class="hidden p-5 space-y-3.5 text-xs">
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Guardar en la lista</label>
+                    <select id="newChannelTargetPlaylist" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none"></select>
+                </div>
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre del canal o partido</label>
+                    <input id="newChannelName" type="text" required placeholder="Ej: La 1 HD, Partido..." class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Enlace (M3U8, MPD, TS o página .html)</label>
+                    <input id="newChannelUrl" type="url" required placeholder="https://..." class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block font-bold uppercase app-text-sub mb-1">Categoría</label>
+                        <input id="newChannelGroup" type="text" value="GENERAL" class="w-full px-3 py-2 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block font-bold uppercase app-text-sub mb-1">Logo URL (Opcional)</label>
+                        <input id="newChannelLogo" type="url" placeholder="https://.../logo.png" class="w-full px-3 py-2 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                    </div>
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Añadir Canal</button>
+                </div>
+            </form>
+
+            <form id="addFormPaste" onsubmit="submitPasteM3U(event)" class="hidden p-5 space-y-3.5 text-xs">
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre de la lista</label>
+                    <input id="pastePlaylistName" type="text" required value="Lista M3U Local" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Cargar archivo (.m3u / .m3u8 / .txt)</label>
+                    <input type="file" accept=".m3u,.m3u8,.txt" onchange="loadLocalM3UFile(event)" class="w-full text-xs border app-border rounded-xl p-2">
+                </div>
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">O pega aquí el contenido #EXTM3U o enlaces</label>
+                    <textarea id="pasteM3UTextarea" rows="5" required placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;GENERAL&quot;,La 1&#10;https://..." class="w-full px-3 py-2 rounded-xl border app-border bg-transparent text-xs font-mono focus:outline-none"></textarea>
+                </div>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Importar Ahora</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL RENOMBRAR / EDITAR                                              -->
+    <!-- ===================================================================== -->
+    <div id="editModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="app-card border app-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+            <div class="app-header px-5 py-3.5 flex items-center justify-between">
+                <h3 id="editModalTitle" class="font-bold text-base">Renombrar / Editar</h3>
+                <button onclick="closeEditModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
+            </div>
+            <form onsubmit="submitEditForm(event)" class="p-5 space-y-4 text-xs">
+                <div>
+                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre</label>
+                    <input id="editNameInput" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div id="editUrlField">
+                    <label class="block font-bold uppercase app-text-sub mb-1">URL</label>
+                    <input id="editUrlInput" type="url" required class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div id="editGroupField" class="hidden">
+                    <label class="block font-bold uppercase app-text-sub mb-1">Categoría</label>
+                    <input id="editGroupInput" type="text" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL CONFIRMAR BORRADO                                               -->
+    <!-- ===================================================================== -->
+    <div id="confirmDeleteModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="app-card border app-border rounded-2xl max-w-sm w-full p-5 shadow-2xl">
+            <h3 class="font-bold text-base mb-1.5">¿Eliminar elemento?</h3>
+            <p id="confirmDeleteMsg" class="text-xs app-text-sub mb-5">Esta acción quitará el elemento seleccionado.</p>
+            <div class="flex justify-end gap-2 text-xs">
+                <button onclick="closeConfirmDeleteModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
+                <button onclick="executeDeleteConfirmed()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold">Borrar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL EPG, TÚNEL CORS & VPN                                           -->
+    <!-- ===================================================================== -->
+    <div id="vpnModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="app-card border app-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
+            <div class="app-header px-5 py-3.5 flex items-center justify-between">
+                <h3 class="font-bold text-base">🛡️ Guía EPG, Túnel CORS & VPN</h3>
+                <button onclick="closeVpnModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
+            </div>
+            <div class="p-5 space-y-4 text-xs">
+                <div class="p-3.5 rounded-xl border app-border space-y-2">
+                    <div class="font-bold text-sm">📅 URL de Guía EPG (XMLTV)</div>
+                    <input id="epgUrlConfigInput" type="url" placeholder="https://www.tdtchannels.com/epg/TV.xml" class="w-full px-3 py-2 rounded-lg border app-border bg-transparent text-xs">
+                    <button onclick="saveAndReloadEpgFromModal()" class="w-full py-2 rounded-lg app-btn-accent font-bold">
+                        Guardar y Cargar Guía EPG
+                    </button>
+                </div>
+
+                <div class="p-3.5 rounded-xl border app-border flex items-center justify-between gap-3">
+                    <div>
+                        <div id="vpnStatusLabel" class="font-bold text-sm">Automático (Inteligente)</div>
+                        <div class="app-text-sub mt-0.5">Activa el túnel CORS si falla la conexión directa.</div>
+                    </div>
+                    <button id="vpnToggleActionBtn" onclick="toggleGlobalProxySetting()" class="px-4 py-2 rounded-xl app-btn-accent font-bold">
+                        Forzar Túnel
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2.5">
+                    <a href="https://1.1.1.1/" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border app-border hover:bg-black/5 flex items-center gap-2">
+                        <span class="text-lg">☁️</span>
+                        <div>
+                            <div class="font-bold">Cloudflare WARP</div>
+                            <div class="text-[10px] app-text-sub">VPN rápida 1 clic</div>
+                        </div>
+                    </a>
+                    <a href="https://protonvpn.com/free-vpn" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border app-border hover:bg-black/5 flex items-center gap-2">
+                        <span class="text-lg">🛡️</span>
+                        <div>
+                            <div class="font-bold">Proton VPN</div>
+                            <div class="text-[10px] app-text-sub">Cambio de país real</div>
+                        </div>
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- TOAST NOTIFICACIÓN -->
+    <div id="toastNotification" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-2xl">
+        Notificación
+    </div>
+
+    <!-- Módulos JS en orden -->
+    <script src="./js/skins.js"></script>
+    <script src="./js/storage.js"></script>
+    <script src="./js/epg.js"></script>
+    <script src="./js/playlists.js"></script>
+    <script src="./js/player.js"></script>
+    <script src="./js/remote.js"></script>
+    <script src="./js/app.js"></script>
+</body>
+</html>
