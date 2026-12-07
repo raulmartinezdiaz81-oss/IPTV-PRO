@@ -2,7 +2,6 @@
    IPTV PRO ULTRA - MODO TV / FOCO D-PAD / MULTIVISTA / ASPECT RATIO
    ========================================================================= */
 
-/* Foco visible para navegación con cruceta D-Pad de mando TV o teclado */
 .dpad-focusable:focus,
 .dpad-selected {
     outline: 3px solid #38BDF8 !important;
@@ -20,7 +19,6 @@ body.tv-large-ui .app-row {
     padding-bottom: 1.05rem;
 }
 
-/* Modos de relación de aspecto del vídeo */
 video.aspect-contain {
     object-fit: contain !important;
 }
@@ -33,7 +31,6 @@ video.aspect-fill {
     object-fit: fill !important;
 }
 
-/* Indicador OSD táctil (Volumen / Brillo) */
 .gesture-osd {
     position: absolute;
     top: 50%;
@@ -51,7 +48,6 @@ video.aspect-fill {
     backdrop-filter: blur(6px);
 }
 
-/* Vista doble (Multivista) */
 .multiview-grid {
     display: grid;
     grid-template-columns: 1fr;
