@@ -106,7 +106,7 @@ async function handleIncomingRemoteCommand(cmd) {
         const newPl = {
             id: 'pl_qr_' + Date.now(),
             name: cmd.name || 'Lista desde Móvil',
-            url: cmd.url.trim(),
+            url: normalizePlaylistSourceUrl(cmd.url),
             hasEpgBadge: false,
             locked: false,
             channels: []

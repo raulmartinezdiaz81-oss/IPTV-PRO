@@ -11,7 +11,7 @@ const IS_LOCAL_OPAQUE_ORIGIN = (
 const CORS_TUNNELS = [
     { name: 'Directo', wrap: (u) => u },
     { name: 'Túnel AllOrigins', wrap: (u) => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}` },
-    { name: 'Túnel CorsProxy', wrap: (u) => `https://corsproxy.io/?${encodeURIComponent(u)}` },
+    { name: 'Túnel CorsProxy', wrap: (u) => `https://corsproxy.io/?url=${encodeURIComponent(u)}` },
     { name: 'Túnel CodeTabs', wrap: (u) => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}` }
 ];
 

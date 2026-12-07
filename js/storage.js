@@ -1,12 +1,11 @@
 /* =========================================================================
-   ALMACENAMIENTO ILIMITADO (INDEXEDDB + BACKUP JSON + FAVORITOS + RECIENTES)
+   ALMACENAMIENTO PERSISTENTE (INDEXEDDB + BACKUP LOCAL + JSON EXPORT/IMPORT)
    MODO 100% MANUAL: SIN LISTAS PRECARGADAS NI DESCARGAS AUTOMÁTICAS
    ========================================================================= */
 const IDB_NAME = 'iptv_pro_manual_db';
 const IDB_STORE = 'app_state_store';
-const IDB_KEY = 'main_state_manual_v1';
-const LEGACY_LS_KEY = 'iptv_pro_manual_ls_v1';
-const BACKUP_LS_KEY = 'iptv_pro_manual_backup_v1';
+const IDB_KEY = 'main_state_manual_v2';
+const BACKUP_LS_KEY = 'iptv_pro_manual_backup_v2';
 
 const DEFAULT_EPG_URL = '';
 
@@ -29,11 +28,17 @@ function openIndexedDB() {
     return new Promise((resolve, reject) => {
         if (!window.indexedDB) return reject(new Error('IndexedDB no disponible'));
         let req;
-        try { req = indexedDB.open(IDB_NAME, 1); }
-        catch (err) { reject(err); return; }
+        try {
+            req = indexedDB.open(IDB_NAME, 1);
+        } catch (err) {
+            reject(err);
+            return;
+        }
         req.onupgradeneeded = (event) => {
             const db = event.target.result;
-            if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+                db.createObjectStore(IDB_STORE);
+            }
         };
         req.onsuccess = (event) => {
             const db = event.target.result;
@@ -47,7 +52,7 @@ function openIndexedDB() {
 
 function normalizeLoadedState(data) {
     const defaults = JSON.parse(JSON.stringify(DEFAULT_DATA));
-    const normalized = { ...defaults, ...data };
+    const normalized = { ...defaults, ...(data && typeof data === 'object' ? data : {}) };
     if (!Array.isArray(normalized.playlists)) normalized.playlists = [];
     if (!Array.isArray(normalized.favorites)) normalized.favorites = [];
     if (!Array.isArray(normalized.recents)) normalized.recents = [];
@@ -71,13 +76,15 @@ async function loadStateAsync() {
             req.onerror = () => reject(req.error);
         });
         db.close();
-        if (saved && Array.isArray(saved.playlists)) return normalizeLoadedState(saved);
+        if (saved && Array.isArray(saved.playlists)) {
+            return normalizeLoadedState(saved);
+        }
     } catch (err) {
         console.warn('[IPTV] No se pudo leer IndexedDB:', err);
     }
 
     try {
-        const raw = localStorage.getItem(BACKUP_LS_KEY) || localStorage.getItem(LEGACY_LS_KEY);
+        const raw = localStorage.getItem(BACKUP_LS_KEY);
         if (raw) {
             const parsed = JSON.parse(raw);
             if (parsed && Array.isArray(parsed.playlists)) {
@@ -89,6 +96,7 @@ async function loadStateAsync() {
     } catch (err) {
         console.warn('[IPTV] No se pudo leer localStorage:', err);
     }
+
     return normalizeLoadedState(JSON.parse(JSON.stringify(DEFAULT_DATA)));
 }
 
@@ -117,20 +125,19 @@ async function saveStateAsync(customState = null) {
         localStorage.setItem(BACKUP_LS_KEY, JSON.stringify(snapshot));
         localSaved = true;
     } catch (err) {
-        console.warn('[IPTV] Copia local omitida por tamaño:', err);
+        console.warn('[IPTV] Copia en localStorage omitida por tamaño:', err);
     }
 
     if (!idbSaved && !localSaved) {
-        throw new Error('No hay almacenamiento persistente disponible');
+        console.error('[IPTV] No hay almacenamiento persistente disponible');
     }
-    return true;
+    return idbSaved || localSaved;
 }
 
 function saveState() {
     saveStateAsync(state).catch(err => console.error('[IPTV] Error guardando:', err));
 }
 
-// --- FAVORITOS Y RECIENTES ---
 function isChannelFavorite(url) {
     if (!url) return false;
     return (state.favorites || []).some(f => f.url === url);
@@ -173,7 +180,6 @@ async function recordRecentChannel(channel) {
     await saveStateAsync();
 }
 
-// --- EXPORTAR / IMPORTAR COPIA DE SEGURIDAD JSON ---
 function exportBackupJson() {
     const payload = {
         app: 'IPTV Pro Ultra',

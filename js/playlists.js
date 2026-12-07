@@ -1,43 +1,96 @@
 /* =========================================================================
-   PARSEO DE LISTAS M3U / M3U8 / JSON DEL USUARIO, DEDUPLICADOR Y HEALTH CHECK
+   DESCARGA INTELIGENTE Y PARSEO DE LISTAS M3U / M3U8 / JSON DEL USUARIO
    ========================================================================= */
+function normalizePlaylistSourceUrl(rawUrl) {
+    let url = String(rawUrl || '').trim();
+    if (!url) return '';
+
+    // GitHub blob -> raw.githubusercontent.com
+    const ghBlob = url.match(/^https?:\/\/github\.com\/([^/]+)\/([^/]+)\/blob\/(.+)$/i);
+    if (ghBlob) {
+        return `https://raw.githubusercontent.com/${ghBlob[1]}/${ghBlob[2]}/${ghBlob[3]}`;
+    }
+
+    // Pastebin normal -> raw
+    const pbMatch = url.match(/^https?:\/\/pastebin\.com\/([a-zA-Z0-9]+)$/i);
+    if (pbMatch && !url.includes('/raw/')) {
+        return `https://pastebin.com/raw/${pbMatch[1]}`;
+    }
+
+    // Dropbox -> dl=1
+    if (/dropbox\.com/i.test(url)) {
+        url = url.replace(/[?&]dl=0/i, '');
+        url += (url.includes('?') ? '&' : '?') + 'dl=1';
+    }
+
+    return url;
+}
+
+function isValidPlaylistPayload(text, allowXml = false) {
+    if (!text) return false;
+    const clean = text.replace(/^\uFEFF/, '').trim();
+    if (clean.length < 10) return false;
+    if (/^<!doctype html|^<html/i.test(clean)) return false;
+
+    if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) return true;
+    if (clean.startsWith('{') || clean.startsWith('[')) {
+        try {
+            JSON.parse(clean);
+            return true;
+        } catch {
+            return false;
+        }
+    }
+    if (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) return true;
+
+    // Archivo de enlaces planos http/https
+    const lines = clean.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.some(l => /^https?:\/\//i.test(l))) return true;
+
+    return false;
+}
+
 async function fetchTextWithCascade(targetUrl, allowXml = false) {
-    if (!targetUrl || !/^https?:\/\//i.test(targetUrl)) return null;
-    const enc = encodeURIComponent(targetUrl);
+    const normalizedUrl = normalizePlaylistSourceUrl(targetUrl);
+    if (!normalizedUrl || !/^https?:\/\//i.test(normalizedUrl)) return null;
+
+    const enc = encodeURIComponent(normalizedUrl);
     const candidates = [
-        targetUrl,
-        `https://api.allorigins.win/raw?url=${enc}`,
-        `https://corsproxy.io/?url=${enc}`,
-        `https://api.codetabs.com/v1/proxy?quest=${enc}`
+        { url: normalizedUrl, mode: 'text' },
+        { url: `https://corsproxy.io/?url=${enc}`, mode: 'text' },
+        { url: `https://api.allorigins.win/raw?url=${enc}`, mode: 'text' },
+        { url: `https://api.allorigins.win/get?url=${enc}`, mode: 'allorigins-json' },
+        { url: `https://api.codetabs.com/v1/proxy?quest=${enc}`, mode: 'text' },
+        { url: `https://thingproxy.freeboard.io/fetch/${normalizedUrl}`, mode: 'text' }
     ];
 
-    for (const url of candidates) {
+    for (const item of candidates) {
         let timer;
         try {
             const controller = new AbortController();
-            timer = setTimeout(() => controller.abort(), 18000);
-            const res = await fetch(url, {
+            timer = setTimeout(() => controller.abort(), 16000);
+            const res = await fetch(item.url, {
                 method: 'GET',
                 cache: 'no-store',
                 redirect: 'follow',
                 signal: controller.signal
             });
             if (!res.ok) continue;
-            const text = await res.text();
-            const clean = text.replace(/^\uFEFF/, '').trim();
-            if (clean.length > 50 && !/^<!doctype html|^<html/i.test(clean)) {
-                if (
-                    clean.startsWith('#EXTM3U') ||
-                    clean.includes('#EXTINF:') ||
-                    clean.startsWith('{') ||
-                    clean.startsWith('[') ||
-                    (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv')))
-                ) {
-                    return clean;
-                }
+
+            let text = '';
+            if (item.mode === 'allorigins-json') {
+                const wrapper = await res.json();
+                text = wrapper && typeof wrapper.contents === 'string' ? wrapper.contents : '';
+            } else {
+                text = await res.text();
+            }
+
+            const clean = String(text || '').replace(/^\uFEFF/, '').trim();
+            if (isValidPlaylistPayload(clean, allowXml)) {
+                return clean;
             }
         } catch (err) {
-            console.warn('[IPTV] Falló fuente:', url);
+            console.warn('[IPTV] Falló fuente:', item.url);
         } finally {
             if (timer) clearTimeout(timer);
         }
@@ -48,8 +101,14 @@ async function fetchTextWithCascade(targetUrl, allowXml = false) {
 function parsePlaylistContent(rawText) {
     const clean = String(rawText || '').replace(/^\uFEFF/, '').trim();
     if (!clean) return [];
-    if (clean.startsWith('{') || clean.startsWith('[')) return parseJsonPlaylist(JSON.parse(clean));
-    if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) return parseM3UContent(clean);
+
+    if (clean.startsWith('{') || clean.startsWith('[')) {
+        return parseJsonPlaylist(JSON.parse(clean));
+    }
+
+    if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) {
+        return parseM3UContent(clean);
+    }
 
     // Soporte para bloques de enlaces sueltos pegados o en archivo .txt
     const urlLines = clean.split(/\r?\n/).map(l => l.trim()).filter(l => /^https?:\/\//i.test(l));
@@ -62,7 +121,8 @@ function parsePlaylistContent(rawText) {
             logo: ''
         }));
     }
-    throw new Error('El contenido no parece una lista M3U/JSON válida.');
+
+    throw new Error('El contenido descargado no es una lista M3U o JSON válida.');
 }
 
 function parseJsonPlaylist(jsonData) {
@@ -134,11 +194,14 @@ function parseM3UContent(rawText) {
                     logo: logoMatch ? logoMatch[1].trim() : '',
                     group: grp
                 };
+            } else if (line.startsWith('#EXTGRP:') && meta) {
+                const grpExt = line.substring(8).trim();
+                if (grpExt) meta.group = grpExt.toUpperCase();
             }
             continue;
         }
 
-        if (line.startsWith('http://') || line.startsWith('https://')) {
+        if (/^https?:\/\//i.test(line)) {
             channels.push({
                 id: 'm3u_' + i + '_' + Math.random().toString(36).substring(2, 6),
                 name: meta ? meta.name : guessNameFromUrl(line),
@@ -163,7 +226,6 @@ function guessNameFromUrl(url) {
     }
 }
 
-// --- DEDUPLICADOR Y LIMPIADOR DE NOMBRES ---
 async function cleanAndDeduplicatePlaylist(playlistId) {
     const pl = state.playlists.find(p => p.id === playlistId);
     if (!pl || !Array.isArray(pl.channels)) return;
@@ -193,7 +255,6 @@ async function cleanAndDeduplicatePlaylist(playlistId) {
     showToast(`🧹 Lista limpia: ${removed} duplicados eliminados`);
 }
 
-// --- COMPROBADOR DE ESTADO DE CANAL (HEALTH CHECK) ---
 async function checkChannelHealth(channel, badgeEl = null) {
     if (!channel || !channel.url) return false;
     if (badgeEl) {
