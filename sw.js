@@ -1,17 +1,17 @@
-const CACHE_NAME = 'iptv-pro-ultra-v20261208b';
+const CACHE_NAME = 'iptv-pro-ultra-v20261208c';
 const LOCAL_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './css/themes.css',
   './css/tv-mode.css',
-  './js/skins.js?v=20261207b',
-  './js/storage.js?v=20261207b',
-  './js/epg.js?v=20261207b',
-  './js/playlists.js?v=20261207b',
-  './js/player.js?v=20261207b',
-  './js/remote.js?v=20261207b',
-  './js/app.js?v=20261207b'
+  './js/skins.js?v=20261208c',
+  './js/storage.js?v=20261208c',
+  './js/epg.js?v=20261208c',
+  './js/playlists.js?v=20261208c',
+  './js/player.js?v=20261208c',
+  './js/remote.js?v=20261208c',
+  './js/app.js?v=20261208c'
 ];
 
 self.addEventListener('install', (event) => {
