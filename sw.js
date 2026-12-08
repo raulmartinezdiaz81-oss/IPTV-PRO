@@ -1,4 +1,4 @@
-const CACHE_NAME = 'iptv-pro-ultra-manual-v5-20261207b';
+const CACHE_NAME = 'iptv-pro-ultra-v20261208';
 const LOCAL_ASSETS = [
   './',
   './index.html',
