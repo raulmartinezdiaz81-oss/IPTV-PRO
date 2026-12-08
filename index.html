@@ -1,583 +1,1272 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <meta name="referrer" content="no-referrer">
-    <title>IPTV Pro Player Ultra</title>
-    <link rel="manifest" href="./manifest.json">
-    <link rel="stylesheet" href="./css/themes.css">
-    <link rel="stylesheet" href="./css/tv-mode.css">
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.15"></script>
-    <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
-    <script src="https://cdn.dashjs.org/latest/dash.all.min.js"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IPTV Player Web + Proxy CORS</title>
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.17/dist/hls.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mpegts.js@1.7.3/dist/mpegts.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/dashjs@4.7.4/dist/dash.all.min.js"></script>
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --panel: #111827;
+      --panel-2: #1a2436;
+      --border: rgba(255, 255, 255, 0.1);
+      --text: #f3f6fb;
+      --muted: #94a3b8;
+      --accent: #00e5ff;
+      --accent-2: #2563eb;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --radius: 12px;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    header {
+      background: rgba(17, 24, 39, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.05rem;
+    }
+
+    .brand-dot {
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent);
+    }
+
+    .header-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      border-radius: 9px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:hover {
+      background: #24324b;
+      border-color: rgba(255, 255, 255, 0.22);
+    }
+
+    button.primary {
+      background: linear-gradient(135deg, var(--accent-2), var(--accent));
+      color: #04101d;
+      border: none;
+      font-weight: 700;
+    }
+
+    button.active-pill {
+      background: rgba(0, 229, 255, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+    }
+
+    button.danger:hover {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: var(--err);
+      color: #fca5a5;
+    }
+
+    .cors-banner {
+      background: rgba(37, 99, 235, 0.14);
+      border-bottom: 1px solid rgba(0, 229, 255, 0.22);
+      padding: 8px 18px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.82rem;
+    }
+
+    .cors-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: #cbd5e1;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(330px, 440px) 1fr;
+      gap: 16px;
+      padding: 16px;
+      width: 100%;
+      max-width: 1600px;
+      margin: 0 auto;
+      flex: 1;
+    }
+
+    @media (max-width: 960px) {
+      .layout { grid-template-columns: 1fr; }
+    }
+
+    .player-panel {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: sticky;
+      top: 66px;
+      align-self: start;
+    }
+
+    @media (max-width: 960px) {
+      .player-panel { position: static; }
+    }
+
+    .video-box {
+      position: relative;
+      background: #000;
+      border-radius: var(--radius);
+      overflow: hidden;
+      border: 1px solid var(--border);
+      aspect-ratio: 16 / 9;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      background: #000;
+      display: block;
+    }
+
+    .video-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 20px;
+      text-align: center;
+      background: rgba(8, 12, 20, 0.82);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .video-overlay.hidden { display: none; }
+
+    .now-playing-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .now-title {
+      font-size: 1.05rem;
+      font-weight: 700;
+      word-break: break-word;
+    }
+
+    .now-meta {
+      font-size: 0.8rem;
+      color: var(--muted);
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .status-badge {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      background: rgba(148, 163, 184, 0.16);
+      color: var(--text);
+    }
+
+    .status-badge.ok { background: rgba(34, 197, 94, 0.18); color: #86efac; }
+    .status-badge.warn { background: rgba(245, 158, 11, 0.18); color: #fde68a; }
+    .status-badge.err { background: rgba(239, 68, 68, 0.18); color: #fca5a5; }
+
+    .engine-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      align-items: center;
+    }
+
+    .engine-bar span {
+      font-size: 0.76rem;
+      color: var(--muted);
+      margin-right: 2px;
+    }
+
+    .engine-bar button {
+      padding: 5px 9px;
+      font-size: 0.76rem;
+    }
+
+    .channels-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      min-height: 520px;
+    }
+
+    .toolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .search-input {
+      flex: 1;
+      min-width: 210px;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 12px;
+      font-size: 0.9rem;
+      outline: none;
+    }
+
+    .search-input:focus { border-color: var(--accent); }
+
+    .groups-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 4px;
+    }
+
+    .group-chip {
+      padding: 6px 11px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      white-space: nowrap;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      cursor: pointer;
+    }
+
+    .group-chip.active {
+      background: rgba(0, 229, 255, 0.16);
+      border-color: var(--accent);
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .channels-list {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+      gap: 10px;
+      align-content: start;
+    }
+
+    .channel-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    .channel-card:hover {
+      background: var(--panel-2);
+      border-color: rgba(255, 255, 255, 0.18);
+    }
+
+    .channel-card.playing {
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.08);
+    }
+
+    .channel-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
+    }
+
+    .channel-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: var(--panel-2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 800;
+      font-size: 0.82rem;
+      color: var(--accent);
+      flex-shrink: 0;
+      overflow: hidden;
+    }
+
+    .channel-logo img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+    }
+
+    .channel-info {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .channel-name {
+      font-size: 0.88rem;
+      font-weight: 600;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .channel-group {
+      font-size: 0.72rem;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .fav-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 6px;
+      font-size: 1rem;
+      color: var(--muted);
+    }
+
+    .fav-btn.active { color: #facc15; }
+
+    .empty-state {
+      grid-column: 1 / -1;
+      text-align: center;
+      padding: 48px 18px;
+      color: var(--muted);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.76);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 100;
+    }
+
+    .modal-backdrop.open { display: flex; }
+
+    .modal {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      width: 100%;
+      max-width: 580px;
+      max-height: 90vh;
+      overflow-y: auto;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 10px;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .field label {
+      font-size: 0.82rem;
+      color: var(--muted);
+      font-weight: 600;
+    }
+
+    input[type="text"], input[type="url"], textarea {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 9px 11px;
+      font-size: 0.9rem;
+      font-family: inherit;
+      outline: none;
+    }
+
+    input:focus, textarea:focus { border-color: var(--accent); }
+
+    textarea { min-height: 150px; resize: vertical; }
+
+    .helper-box {
+      background: rgba(0, 229, 255, 0.06);
+      border: 1px solid rgba(0, 229, 255, 0.2);
+      border-radius: 9px;
+      padding: 10px 12px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      line-height: 1.45;
+    }
+
+    .toast {
+      position: fixed;
+      bottom: 18px;
+      right: 18px;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--accent);
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      z-index: 200;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+      opacity: 0;
+      transform: translateY(8px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      pointer-events: none;
+    }
+
+    .toast.show { opacity: 1; transform: translateY(0); }
+  </style>
 </head>
-<body class="min-h-screen flex flex-col select-none">
-
-    <input id="importBackupFileInput" type="file" accept=".json" class="hidden" onchange="handleImportBackupFile(event)">
-
-    <!-- MODO MANDO REMOTO MÓVIL -->
-    <div id="mobileRemoteModeView" class="hidden min-h-screen flex flex-col bg-slate-950 text-white">
-        <header class="bg-[#455A64] px-4 py-4 shadow-lg flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-10 h-10 rounded-full bg-white/15 flex items-center justify-center text-xl">📱</div>
-                <div>
-                    <h1 class="font-bold text-base leading-tight">Mando & Teclado TV</h1>
-                    <p id="remoteRoomLabel" class="text-xs text-slate-200">Conectando a pantalla...</p>
-                </div>
-            </div>
-            <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                ● Enlazado
-            </span>
-        </header>
-
-        <main class="flex-1 max-w-lg w-full mx-auto p-4 space-y-4">
-            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
-                <div class="flex items-center justify-between">
-                    <h2 class="font-bold text-xs uppercase tracking-wider text-sky-400">🎮 Cruceta D-Pad & Reproducción</h2>
-                    <button onclick="sendRemoteCommand('FULLSCREEN')" class="px-2.5 py-1 rounded-lg bg-slate-800 text-[11px] font-bold">⛶ Pantalla Completa</button>
-                </div>
-                <div class="grid grid-cols-3 gap-2 max-w-[230px] mx-auto text-sm font-extrabold">
-                    <div></div>
-                    <button onclick="sendRemoteCommand('DPAD_UP')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950">▲</button>
-                    <div></div>
-                    <button onclick="sendRemoteCommand('PREV_CH')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950 text-xs">⏮ CH-</button>
-                    <button onclick="sendRemoteCommand('DPAD_OK')" class="py-3.5 rounded-xl bg-sky-500 text-slate-950 shadow-lg">OK</button>
-                    <button onclick="sendRemoteCommand('NEXT_CH')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950 text-xs">CH+ ⏭</button>
-                    <button onclick="sendRemoteCommand('DPAD_BACK')" class="py-3 rounded-xl bg-slate-800 text-xs">↩ Volver</button>
-                    <button onclick="sendRemoteCommand('DPAD_DOWN')" class="py-3.5 rounded-xl bg-slate-800 active:bg-sky-500 active:text-slate-950">▼</button>
-                    <button onclick="sendRemoteCommand('PLAY_PAUSE')" class="py-3 rounded-xl bg-slate-800 text-xs">⏯ Pausa</button>
-                </div>
-                <div class="grid grid-cols-3 gap-2 pt-1 text-xs font-bold">
-                    <button onclick="sendRemoteCommand('VOL_DOWN')" class="py-2.5 rounded-xl bg-slate-800">🔉 Vol -</button>
-                    <button onclick="sendRemoteCommand('TOGGLE_MUTE')" class="py-2.5 rounded-xl bg-slate-800">🔇 Mute</button>
-                    <button onclick="sendRemoteCommand('VOL_UP')" class="py-2.5 rounded-xl bg-slate-800">🔊 Vol +</button>
-                </div>
-            </section>
-
-            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
-                <h2 class="font-bold text-xs uppercase tracking-wider text-emerald-400">🚀 Enviar Canal o Enlace a la TV</h2>
-                <input id="remoteChannelName" type="text" placeholder="Nombre (ej: Canal HD, Partido...)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
-                <input id="remoteChannelUrl" type="url" placeholder="https://... (.m3u8, .mpd, .ts o .html)" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none focus:border-sky-400">
-                <div class="grid grid-cols-2 gap-2">
-                    <button onclick="sendRemoteCommand('PLAY_URL')" class="py-3 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-extrabold text-xs uppercase">
-                        ▶ Reproducir Ya
-                    </button>
-                    <button onclick="sendRemoteCommand('ADD_CHANNEL')" class="py-3 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-extrabold text-xs uppercase">
-                        ➕ Guardar en Lista
-                    </button>
-                </div>
-            </section>
-
-            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-xl">
-                <h2 class="font-bold text-xs uppercase tracking-wider text-amber-400">📋 Enviar Lista M3U o Bloque de Enlaces</h2>
-                <input id="remotePlaylistName" type="text" placeholder="Nombre de la lista" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none">
-                <input id="remotePlaylistUrl" type="url" placeholder="https://.../lista.m3u8" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none">
-                <button onclick="sendRemoteCommand('ADD_PLAYLIST')" class="w-full py-2.5 rounded-xl bg-amber-500 text-slate-950 font-extrabold text-xs uppercase">
-                    📥 Enviar URL de Lista
-                </button>
-                <textarea id="remoteBatchTextarea" rows="3" placeholder="O pega varios enlaces http/https de golpe (uno por línea)..." class="w-full px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white focus:outline-none"></textarea>
-                <button onclick="sendRemoteCommand('BATCH_URLS')" class="w-full py-2.5 rounded-xl bg-indigo-500 text-white font-extrabold text-xs uppercase">
-                    📦 Enviar Bloque de Enlaces
-                </button>
-            </section>
-
-            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2 shadow-xl">
-                <h2 class="font-bold text-xs uppercase tracking-wider text-purple-400">🔍 Buscar Canal en la TV</h2>
-                <div class="flex gap-2">
-                    <input id="remoteSearchQuery" type="text" placeholder="Buscar canal..." class="flex-1 px-3.5 py-2.5 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white focus:outline-none">
-                    <button onclick="sendRemoteCommand('SEARCH')" class="px-4 py-2.5 rounded-xl bg-purple-600 font-bold text-xs">
-                        Buscar
-                    </button>
-                </div>
-            </section>
-        </main>
+<body>
+  <header>
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <span>IPTV Player Web</span>
     </div>
+    <div class="header-actions">
+      <button class="primary" onclick="openModal('url')">+ Añadir lista</button>
+      <button onclick="openModal('single')">+ Canal suelto</button>
+      <button onclick="openModal('cors')">⚙ Proxy CORS</button>
+      <button onclick="exportBackup()">Exportar</button>
+      <button class="danger" onclick="clearAllData()">Borrar todo</button>
+    </div>
+  </header>
 
-    <!-- APLICACIÓN PRINCIPAL -->
-    <div id="mainAppShell" class="min-h-screen flex flex-col">
+  <div class="cors-banner">
+    <div class="cors-status">
+      <span id="corsIndicatorDot" style="width:9px; height:9px; border-radius:50%; background:#f59e0b; display:inline-block;"></span>
+      <span id="corsBannerText">Proxy CORS: usando respaldo público (configura tu Cloudflare Worker para desbloqueo total).</span>
+    </div>
+    <button onclick="openModal('cors')" style="padding:5px 10px; font-size:0.78rem;">Configurar Worker CORS</button>
+  </div>
 
-        <header class="app-header sticky top-0 z-30">
-            <div class="max-w-5xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-2">
-                <div class="flex items-center gap-3 min-w-0 flex-1">
-                    <button id="headerMenuBtn" onclick="openSideDrawer()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition flex-shrink-0" title="Menú">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/>
-                        </svg>
-                    </button>
+  <main class="layout">
+    <section class="player-panel">
+      <div class="video-box" id="videoBox">
+        <video id="videoEl" controls playsinline autoplay></video>
+        <div class="video-overlay" id="videoOverlay">
+          <div id="overlayText">Selecciona un canal o añade una lista M3U / enlace directo.</div>
+        </div>
+      </div>
 
-                    <button id="headerBackBtn" onclick="navigateToPlaylistsView()" class="hidden p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition flex-shrink-0" title="Volver a listas">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2.3" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M10 19l-7-7m0 0l7-7m-7 7h18"/>
-                        </svg>
-                    </button>
-
-                    <div id="headerTitleBlock" class="min-w-0 flex-1">
-                        <h1 id="headerMainTitle" class="text-[18px] sm:text-xl font-medium leading-tight truncate">Listas de reproducción</h1>
-                        <p id="headerSubTitle" class="text-xs app-header-sub leading-tight truncate mt-0.5">todos los registros</p>
-                    </div>
-
-                    <div id="headerSearchBlock" class="hidden flex-1 flex items-center gap-2 bg-white/15 rounded-lg px-3 py-1.5">
-                        <input id="globalSearchInput" type="text" oninput="handleSearchInput(this.value)" placeholder="Buscar..." class="w-full bg-transparent text-white placeholder-white/70 text-sm focus:outline-none">
-                        <button onclick="closeSearchBar()" class="text-white/80 hover:text-white text-sm font-bold px-1">✕</button>
-                    </div>
-                </div>
-
-                <div class="flex items-center gap-0.5 sm:gap-1 flex-shrink-0">
-                    <button onclick="toggleSearchBar()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" title="Buscar">
-                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-4.35-4.35m0 0A7.5 7.5 0 103.5 10.5a7.5 7.5 0 0013.15 6.15z"/>
-                        </svg>
-                    </button>
-
-                    <button onclick="openQrRemoteModal()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition relative" title="Mando QR desde Móvil">
-                        <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" d="M3 3h7v7H3V3zm11 0h7v7h-7V3zM3 14h7v7H3v-7zm11 3h3v3h-3v-3zm4-3h3v3h-3v-3zm0 4h3v3h-3v-3z"/>
-                        </svg>
-                        <span id="qrConnectedBadge" class="hidden absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-emerald-400"></span>
-                    </button>
-
-                    <button onclick="openAddModal()" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" title="Añadir lista M3U o canal">
-                        <div class="w-6 h-6 rounded-full bg-white text-[#455A64] flex items-center justify-center shadow-sm">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14M5 12h14"/>
-                            </svg>
-                        </div>
-                    </button>
-
-                    <div class="relative">
-                        <button onclick="toggleHeaderOverflowMenu(event)" class="p-2 rounded-full hover:bg-white/10 active:bg-white/20 transition" title="Más opciones">
-                            <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="currentColor" viewBox="0 0 24 24">
-                                <path d="M12 8c1.1 0 2-.9 2-2s-.9-2-2-2-2 .9-2 2 .9 2 2 2zm0 2c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2zm0 6c-1.1 0-2 .9-2 2s.9 2 2 2 2-.9 2-2-.9-2-2-2z"/>
-                            </svg>
-                        </button>
-                        <div id="headerOverflowMenu" class="hidden absolute right-0 mt-1 w-60 rounded-xl app-card border app-border shadow-2xl py-1.5 z-50 text-sm">
-                            <button onclick="openAddModal('playlist'); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>➕</span> Añadir lista o canal
-                            </button>
-                            <button onclick="loadEpgGuide(null, false); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>📅</span> Actualizar Guía EPG
-                            </button>
-                            <button onclick="openSkinsModal(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>🎨</span> Cambiar Skin (36 temas)
-                            </button>
-                            <button onclick="toggleTvLargeUi(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>📺</span> Alternar Modo TV Grande
-                            </button>
-                            <div class="border-t app-border my-1"></div>
-                            <button onclick="exportBackupJson(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>💾</span> Exportar Backup (.json)
-                            </button>
-                            <button onclick="triggerImportBackupJson(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>📂</span> Restaurar Backup (.json)
-                            </button>
-                            <button onclick="openVpnModal(); closeAllMenus();" class="w-full px-4 py-2.5 text-left hover:bg-black/5 flex items-center gap-2.5">
-                                <span>🛡️</span> Ajustes EPG / Túnel CORS
-                            </button>
-                        </div>
-                    </div>
-                </div>
+      <div class="now-playing-card">
+        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+          <div>
+            <div class="now-title" id="nowTitle">Sin canal activo</div>
+            <div class="now-meta" style="margin-top:4px;">
+              <span class="status-badge" id="statusBadge">Listo</span>
+              <span id="nowGroup"></span>
             </div>
-
-            <div id="categoriesTabBar" class="hidden max-w-5xl mx-auto overflow-x-auto no-scrollbar border-t border-white/10">
-                <div id="categoriesTabList" class="flex items-center px-2"></div>
-            </div>
-        </header>
-
-        <div id="contentUriWarningBar" class="hidden bg-sky-950 border-b border-sky-800 text-sky-100 px-4 py-2.5 text-xs">
-            <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
-                <div>
-                    <strong>Modo Archivo Local (content://):</strong> Túnel CORS automático activado. Si lo subes a un servidor web (HTTP/HTTPS), funcionarán además el Service Worker y el mando QR.
-                </div>
-                <button onclick="document.getElementById('contentUriWarningBar').classList.add('hidden')" class="px-2.5 py-1 rounded bg-white/15 font-bold">Entendido</button>
-            </div>
+          </div>
+          <div style="display:flex; gap:6px;">
+            <button onclick="prevChannel()" title="Canal anterior">⏮</button>
+            <button onclick="nextChannel()" title="Siguiente canal">⏭</button>
+            <button onclick="toggleFullscreen()" title="Pantalla completa">⛶</button>
+          </div>
         </div>
 
-        <!-- REPRODUCTOR INTEGRADO -->
-        <section id="activePlayerPanel" class="hidden bg-black text-white border-b border-slate-800 shadow-xl">
-            <div class="max-w-5xl mx-auto">
-                <div class="px-3 py-2 bg-slate-900 flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-2 min-w-0 flex-1">
-                        <button onclick="closeVideoPlayer()" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Cerrar reproductor">
-                            ✕
-                        </button>
-                        <span class="w-2 h-2 rounded-full bg-red-500 live-dot flex-shrink-0"></span>
-                        <span id="playerChannelName" class="font-bold text-sm truncate">Canal en directo</span>
-                        <span id="playerEngineBadge" class="px-2 py-0.5 rounded text-[10px] font-bold bg-sky-500/20 text-sky-300 border border-sky-500/40 flex-shrink-0">
-                            HLS
-                        </span>
-                    </div>
-
-                    <div class="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
-                        <button onclick="zapChannel(-1)" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Anterior">⏮</button>
-                        <button onclick="zapChannel(1)" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Siguiente">⏭</button>
-                        <button onclick="cycleAspectRatio()" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Relación de aspecto">📐</button>
-                        <button onclick="togglePictureInPicture()" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Picture-in-Picture">🗗</button>
-                        <a id="playerExternalIntentBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold" title="Abrir fuera / VLC">
-                            ↗ VLC
-                        </a>
-                        <button onclick="togglePlayerFullscreen()" class="px-2 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-bold" title="Pantalla completa">⛶</button>
-                    </div>
-                </div>
-
-                <div id="playerViewport" class="relative w-full aspect-video max-h-[62vh] bg-black flex items-center justify-center overflow-hidden">
-                    <video id="html5VideoPlayer" class="w-full h-full aspect-contain" controls playsinline autoplay></video>
-                    <iframe id="webIframePlayer" class="hidden w-full h-full border-0 bg-white" allowfullscreen allow="autoplay; encrypted-media; fullscreen"></iframe>
-
-                    <div id="playerGestureOsd" class="hidden gesture-osd">🔊 Volumen: 100%</div>
-
-                    <div id="playerFallbackOverlay" class="hidden absolute inset-0 bg-black/90 flex flex-col items-center justify-center p-4 text-center">
-                        <p id="fallbackReasonText" class="text-xs sm:text-sm font-bold text-amber-300 mb-3 max-w-md">
-                            El servidor del canal bloquea la reproducción en este visor.
-                        </p>
-                        <div class="flex flex-wrap justify-center gap-2">
-                            <button onclick="cycleNextTunnelProxy()" class="px-3.5 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold">
-                                🔄 Probar otro Túnel CORS
-                            </button>
-                            <button onclick="forcePlayerMode('hls')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">HLS</button>
-                            <button onclick="forcePlayerMode('mpegts')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">TS</button>
-                            <button onclick="forcePlayerMode('native')" class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">Nativo</button>
-                            <a id="fallbackOpenExternalBtn" href="#" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-lg bg-sky-500 text-slate-950 text-xs font-extrabold">
-                                ↗ Abrir fuera / VLC
-                            </a>
-                        </div>
-                    </div>
-                </div>
-
-                <div class="px-3 py-2 bg-slate-950 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                    <div class="flex items-center gap-1.5 flex-wrap">
-                        <span>Motor:</span>
-                        <button data-engine-btn="hls" onclick="forcePlayerMode('hls')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">HLS.js</button>
-                        <button data-engine-btn="mpegts" onclick="forcePlayerMode('mpegts')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">MPEG-TS</button>
-                        <button data-engine-btn="dash" onclick="forcePlayerMode('dash')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">DASH</button>
-                        <button data-engine-btn="native" onclick="forcePlayerMode('native')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">Nativo</button>
-                        <button data-engine-btn="iframe" onclick="forcePlayerMode('iframe')" class="px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white font-semibold">Web (.html)</button>
-                        <button onclick="cycleNextTunnelProxy()" class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 font-semibold">Túnel CORS</button>
-                        <select id="playerAudioTrackSelect" onchange="changeHlsAudioTrack(this.value)" class="hidden bg-slate-900 text-white border border-slate-700 rounded px-1.5 py-0.5"></select>
-                        <select id="playerSubTrackSelect" onchange="changeHlsSubtitleTrack(this.value)" class="hidden bg-slate-900 text-white border border-slate-700 rounded px-1.5 py-0.5"></select>
-                    </div>
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span id="activeMemoryEngineLabel" class="text-sky-300 font-semibold flex-shrink-0">Motor: Web (.html)</span>
-                        <span id="playerUrlCaption" class="truncate max-w-[160px] sm:max-w-xs"></span>
-                    </div>
-                </div>
-            </div>
-        </section>
-
-        <!-- CONTENIDO PRINCIPAL -->
-        <main class="flex-1 max-w-5xl w-full mx-auto">
-            <div id="playlistsListView" class="divide-y app-border"></div>
-            <div id="channelsListView" class="hidden divide-y app-border"></div>
-            <div id="loadMoreChannelsBox" class="hidden p-4 text-center">
-                <button onclick="loadMoreVisibleChannels()" class="px-5 py-2.5 rounded-xl app-btn-accent text-xs font-bold shadow">
-                    Mostrar más canales...
-                </button>
-            </div>
-        </main>
-    </div>
-
-    <!-- DRAWER LATERAL -->
-    <div id="sideDrawerOverlay" class="hidden fixed inset-0 z-50 flex">
-        <div onclick="closeSideDrawer()" class="fixed inset-0 bg-black/50"></div>
-        <aside class="relative w-72 max-w-[82vw] app-card h-full shadow-2xl flex flex-col z-10 overflow-y-auto">
-            <div class="app-header p-5">
-                <div class="w-12 h-12 rounded-full bg-white/20 flex items-center justify-center text-2xl mb-3">📺</div>
-                <div class="font-bold text-base">IPTV Pro Ultra</div>
-                <div id="drawerStatsSubtitle" class="text-xs app-header-sub mt-0.5">IndexedDB • Listas Manuales</div>
-            </div>
-
-            <nav class="p-2 space-y-1 text-sm flex-1">
-                <button onclick="navigateToPlaylistsView(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>📋</span> Listas de reproducción
-                </button>
-                <button onclick="openAddModal('playlist'); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>➕</span> Añadir lista o canal
-                </button>
-                <button onclick="openPlaylistChannels('__favorites__'); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>⭐</span> Canales Favoritos
-                </button>
-                <button onclick="openPlaylistChannels('__recents__'); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>🕒</span> Vistos Recientemente
-                </button>
-                <button onclick="openQrRemoteModal(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>📱</span> Mando & Teclado QR Móvil
-                </button>
-                <button onclick="openSkinsModal(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>🎨</span> Personalizar Skin (36 temas)
-                </button>
-                <button onclick="toggleTvLargeUi(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span id="drawerTvModeLabel">📺 Modo TV: Desactivado</span>
-                </button>
-
-                <div class="px-3.5 py-2.5 rounded-xl border app-border mx-1 my-1 space-y-1.5 text-xs">
-                    <div class="flex items-center justify-between font-bold">
-                        <span>⏱️ Temporizador apagado</span>
-                        <span id="sleepTimerStatusBadge" class="text-sky-600">Apagado</span>
-                    </div>
-                    <div class="grid grid-cols-4 gap-1">
-                        <button onclick="setSleepTimer(0)" class="py-1 rounded border app-border hover:bg-black/5">Off</button>
-                        <button onclick="setSleepTimer(15)" class="py-1 rounded border app-border hover:bg-black/5">15m</button>
-                        <button onclick="setSleepTimer(30)" class="py-1 rounded border app-border hover:bg-black/5">30m</button>
-                        <button onclick="setSleepTimer(60)" class="py-1 rounded border app-border hover:bg-black/5">60m</button>
-                    </div>
-                </div>
-
-                <div class="border-t app-border my-2"></div>
-                <button onclick="exportBackupJson(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>💾</span> Exportar Copia (.json)
-                </button>
-                <button onclick="triggerImportBackupJson(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>📂</span> Importar Copia (.json)
-                </button>
-                <button onclick="openVpnModal(); closeSideDrawer();" class="w-full px-3.5 py-2.5 rounded-xl hover:bg-black/5 flex items-center gap-3 font-medium">
-                    <span>🛡️</span> EPG, Túnel CORS & VPN
-                </button>
-            </nav>
-
-            <div class="p-4 border-t app-border text-xs app-text-sub flex items-center justify-between">
-                <span id="drawerActiveSkinName">Skin: IPTV Pro Clásico</span>
-                <button onclick="resetDefaultSettings()" class="text-red-500 font-semibold hover:underline">Vaciar todo</button>
-            </div>
-        </aside>
-    </div>
-
-    <!-- MODAL QR -->
-    <div id="qrRemoteModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="app-card border app-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-            <div class="app-header px-5 py-4 flex items-center justify-between">
-                <div class="flex items-center gap-2.5">
-                    <span class="text-xl">📱</span>
-                    <div>
-                        <h3 class="font-bold text-base">Mando & Teclado QR Móvil</h3>
-                        <p class="text-xs app-header-sub">Escanea con la cámara de tu teléfono</p>
-                    </div>
-                </div>
-                <button onclick="closeQrRemoteModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
-            </div>
-
-            <div class="p-5 flex flex-col items-center text-center space-y-4">
-                <div class="p-4 bg-white rounded-2xl shadow-md border border-slate-200">
-                    <div id="qrCodeCanvasBox" class="w-48 h-48 flex items-center justify-center"></div>
-                </div>
-
-                <div class="space-y-1">
-                    <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-700 text-xs font-bold">
-                        <span class="w-2 h-2 rounded-full bg-emerald-500 live-dot"></span>
-                        Sala activa: <span id="qrRoomCodeDisplay" class="font-mono">...</span>
-                    </div>
-                    <p class="text-xs app-text-sub max-w-xs mx-auto pt-1">
-                        Controla la TV con cruceta D-Pad, cambia volumen o envía enlaces y listas M3U desde el móvil al instante.
-                    </p>
-                </div>
-
-                <div class="w-full flex items-center gap-2 pt-1">
-                    <input id="qrShareUrlInput" type="text" readonly class="flex-1 px-3 py-2 rounded-xl border app-border text-xs font-mono app-text-sub bg-black/5 focus:outline-none">
-                    <button onclick="copyQrRemoteUrl()" class="px-3.5 py-2 rounded-xl app-btn-accent text-xs font-bold">
-                        Copiar
-                    </button>
-                </div>
-            </div>
+        <div class="engine-bar">
+          <span>Motor:</span>
+          <button id="eng-auto" class="active-pill" onclick="setEngine('auto')">Auto</button>
+          <button id="eng-hls" onclick="setEngine('hls')">HLS</button>
+          <button id="eng-mpegts" onclick="setEngine('mpegts')">MPEG-TS</button>
+          <button id="eng-dash" onclick="setEngine('dash')">DASH</button>
+          <button id="eng-native" onclick="setEngine('native')">Nativo</button>
+          <button id="eng-proxy" onclick="toggleProxyMode()" title="Pasar el vídeo por el Proxy CORS">Túnel Vídeo: ON</button>
         </div>
-    </div>
+      </div>
+    </section>
 
-    <!-- MODAL 20 SKINS -->
-    <div id="skinsModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-3 sm:p-5">
-        <div class="app-card border app-border rounded-2xl max-w-4xl w-full max-h-[88vh] flex flex-col shadow-2xl overflow-hidden">
-            <div class="app-header px-5 py-4 flex items-center justify-between">
-                <div>
-                    <h3 class="font-bold text-base sm:text-lg">🎨 Personalizar Apariencia (36 Skins)</h3>
-                    <p class="text-xs app-header-sub">Elige el estilo visual que prefieras</p>
-                </div>
-                <button onclick="closeSkinsModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
-            </div>
+    <section class="channels-panel">
+      <div class="toolbar">
+        <input id="searchInput" class="search-input" type="text" placeholder="Buscar canal o categoría..." oninput="renderChannels()" />
+        <span id="channelCount" style="font-size:0.82rem; color:var(--muted);">0 canales</span>
+      </div>
 
-            <div id="skinsGalleryGrid" class="p-4 overflow-y-auto grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3"></div>
+      <div class="groups-bar" id="groupsBar"></div>
 
-            <div class="px-5 py-3 border-t app-border flex items-center justify-between text-xs">
-                <span id="skinsModalCurrentLabel" class="font-semibold app-text-sub">Skin: IPTV Pro Clásico</span>
-                <button onclick="closeSkinsModal()" class="px-5 py-2 rounded-xl app-btn-accent font-bold">Listo</button>
-            </div>
+      <div class="channels-list" id="channelsList"></div>
+    </section>
+  </main>
+
+  <!-- Modal -->
+  <div class="modal-backdrop" id="modalBackdrop" onclick="if(event.target===this) closeModal()">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Añadir contenido IPTV</h3>
+        <button onclick="closeModal()">✕</button>
+      </div>
+
+      <div class="tabs">
+        <button id="tab-url" class="active-pill" onclick="switchTab('url')">Desde URL</button>
+        <button id="tab-paste" onclick="switchTab('paste')">Pegar / Archivo M3U</button>
+        <button id="tab-single" onclick="switchTab('single')">Canal suelto</button>
+        <button id="tab-cors" onclick="switchTab('cors')">Proxy CORS</button>
+      </div>
+
+      <!-- Pestaña URL -->
+      <form id="form-url" onsubmit="handleUrlSubmit(event)" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label>Nombre de la lista (opcional)</label>
+          <input id="urlListName" type="text" placeholder="Ej: Mi lista IPTV" />
         </div>
-    </div>
-
-    <!-- MODAL AÑADIR -->
-    <div id="addModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="app-card border app-border rounded-2xl max-w-lg w-full shadow-2xl overflow-hidden">
-            <div class="app-header px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-bold text-base">Añadir Lista o Canal</h3>
-                <button onclick="closeAddModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
-            </div>
-
-            <div class="grid grid-cols-3 border-b app-border text-xs font-bold">
-                <button id="addTabPlaylist" onclick="switchAddTab('playlist')" class="py-3 border-b-2 transition">📋 Lista URL</button>
-                <button id="addTabChannel" onclick="switchAddTab('channel')" class="py-3 border-b-2 transition">📺 Canal Suelto</button>
-                <button id="addTabPaste" onclick="switchAddTab('paste')" class="py-3 border-b-2 transition">📄 Archivo / M3U</button>
-            </div>
-
-            <form id="addFormPlaylist" onsubmit="submitNewPlaylist(event)" class="p-5 space-y-4 text-xs">
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre de la lista</label>
-                    <input id="newPlaylistName" type="text" required placeholder="Ej: Mi Lista, Deportes, TDT..." class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">URL de la lista (.m3u / .m3u8 / .json)</label>
-                    <input id="newPlaylistUrl" type="url" required placeholder="https://.../lista.m3u8" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
-                    <button id="submitNewPlaylistBtn" type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Guardar y Cargar Lista</button>
-                </div>
-            </form>
-
-            <form id="addFormChannel" onsubmit="submitNewChannel(event)" class="hidden p-5 space-y-3.5 text-xs">
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Guardar en la lista (si no hay ninguna, se crea una)</label>
-                    <select id="newChannelTargetPlaylist" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none"></select>
-                </div>
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre del canal o partido</label>
-                    <input id="newChannelName" type="text" required placeholder="Ej: Canal HD, Partido..." class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Enlace (M3U8, MPD, TS o página .html)</label>
-                    <input id="newChannelUrl" type="url" required placeholder="https://..." class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div class="grid grid-cols-2 gap-3">
-                    <div>
-                        <label class="block font-bold uppercase app-text-sub mb-1">Categoría</label>
-                        <input id="newChannelGroup" type="text" value="GENERAL" class="w-full px-3 py-2 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                    </div>
-                    <div>
-                        <label class="block font-bold uppercase app-text-sub mb-1">Logo URL (Opcional)</label>
-                        <input id="newChannelLogo" type="url" placeholder="https://.../logo.png" class="w-full px-3 py-2 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                    </div>
-                </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Añadir Canal</button>
-                </div>
-            </form>
-
-            <form id="addFormPaste" onsubmit="submitPasteM3U(event)" class="hidden p-5 space-y-3.5 text-xs">
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre de la lista</label>
-                    <input id="pastePlaylistName" type="text" required value="Lista M3U Local" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Cargar archivo (.m3u / .m3u8 / .txt / .json)</label>
-                    <input type="file" accept=".m3u,.m3u8,.txt,.json" onchange="loadLocalM3UFile(event)" class="w-full text-xs border app-border rounded-xl p-2">
-                </div>
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">O pega aquí el contenido #EXTM3U, JSON o enlaces</label>
-                    <textarea id="pasteM3UTextarea" rows="5" required placeholder="#EXTM3U&#10;#EXTINF:-1 group-title=&quot;GENERAL&quot;,Mi Canal&#10;https://..." class="w-full px-3 py-2 rounded-xl border app-border bg-transparent text-xs font-mono focus:outline-none"></textarea>
-                </div>
-                <div class="flex justify-end gap-2 pt-1">
-                    <button type="button" onclick="closeAddModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Importar Ahora</button>
-                </div>
-            </form>
+        <div class="field">
+          <label>URL de lista M3U / M3U8</label>
+          <input id="urlInput" type="url" required placeholder="https://ejemplo.com/lista.m3u8" />
         </div>
-    </div>
+        <button type="submit" class="primary" id="btnFetchUrl">Cargar lista</button>
+      </form>
 
-    <!-- MODAL EDITAR -->
-    <div id="editModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="app-card border app-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-            <div class="app-header px-5 py-3.5 flex items-center justify-between">
-                <h3 id="editModalTitle" class="font-bold text-base">Renombrar / Editar</h3>
-                <button onclick="closeEditModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
-            </div>
-            <form onsubmit="submitEditForm(event)" class="p-5 space-y-4 text-xs">
-                <div>
-                    <label class="block font-bold uppercase app-text-sub mb-1">Nombre</label>
-                    <input id="editNameInput" type="text" required class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div id="editUrlField">
-                    <label class="block font-bold uppercase app-text-sub mb-1">URL</label>
-                    <input id="editUrlInput" type="url" required class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div id="editGroupField" class="hidden">
-                    <label class="block font-bold uppercase app-text-sub mb-1">Categoría</label>
-                    <input id="editGroupInput" type="text" class="w-full px-3.5 py-2.5 rounded-xl border app-border bg-transparent text-sm focus:outline-none">
-                </div>
-                <div class="flex justify-end gap-2 pt-2">
-                    <button type="button" onclick="closeEditModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
-                    <button type="submit" class="px-4 py-2 rounded-xl app-btn-accent font-bold">Guardar</button>
-                </div>
-            </form>
+      <!-- Pestaña Pegar / Archivo -->
+      <form id="form-paste" onsubmit="handlePasteSubmit(event)" style="display:none; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label>Nombre de la lista</label>
+          <input id="pasteListName" type="text" placeholder="Lista importada" />
         </div>
-    </div>
-
-    <!-- MODAL BORRAR -->
-    <div id="confirmDeleteModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="app-card border app-border rounded-2xl max-w-sm w-full p-5 shadow-2xl">
-            <h3 class="font-bold text-base mb-1.5">¿Eliminar elemento?</h3>
-            <p id="confirmDeleteMsg" class="text-xs app-text-sub mb-5">Esta acción quitará el elemento seleccionado.</p>
-            <div class="flex justify-end gap-2 text-xs">
-                <button onclick="closeConfirmDeleteModal()" class="px-4 py-2 rounded-xl border app-border font-semibold">Cancelar</button>
-                <button onclick="executeDeleteConfirmed()" class="px-4 py-2 rounded-xl bg-red-600 hover:bg-red-700 text-white font-bold">Borrar</button>
-            </div>
+        <div class="field">
+          <label>Subir archivo (.m3u, .m3u8, .txt)</label>
+          <input id="fileInput" type="file" accept=".m3u,.m3u8,.txt,*/*" onchange="handleFileRead(event)" />
         </div>
-    </div>
-
-    <!-- MODAL EPG / TÚNEL -->
-    <div id="vpnModal" class="hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-        <div class="app-card border app-border rounded-2xl max-w-md w-full shadow-2xl overflow-hidden">
-            <div class="app-header px-5 py-3.5 flex items-center justify-between">
-                <h3 class="font-bold text-base">🛡️ Guía EPG, Túnel CORS & VPN</h3>
-                <button onclick="closeVpnModal()" class="w-8 h-8 rounded-full bg-white/15 flex items-center justify-center font-bold">✕</button>
-            </div>
-            <div class="p-5 space-y-4 text-xs">
-                <div class="p-3.5 rounded-xl border app-border space-y-2">
-                    <div class="font-bold text-sm">📅 URL de Guía EPG (XMLTV - Opcional)</div>
-                    <input id="epgUrlConfigInput" type="url" placeholder="https://.../guia.xml" class="w-full px-3 py-2 rounded-lg border app-border bg-transparent text-xs">
-                    <button onclick="saveAndReloadEpgFromModal()" class="w-full py-2 rounded-lg app-btn-accent font-bold">
-                        Guardar y Cargar Guía EPG
-                    </button>
-                </div>
-
-                <div class="p-3.5 rounded-xl border app-border flex items-center justify-between gap-3">
-                    <div>
-                        <div id="vpnStatusLabel" class="font-bold text-sm">Automático (Inteligente)</div>
-                        <div class="app-text-sub mt-0.5">Activa el túnel CORS si falla la conexión directa.</div>
-                    </div>
-                    <button id="vpnToggleActionBtn" onclick="toggleGlobalProxySetting()" class="px-4 py-2 rounded-xl app-btn-accent font-bold">
-                        Forzar Túnel
-                    </button>
-                </div>
-
-                <div class="grid grid-cols-2 gap-2.5">
-                    <a href="https://1.1.1.1/" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border app-border hover:bg-black/5 flex items-center gap-2">
-                        <span class="text-lg">☁️</span>
-                        <div>
-                            <div class="font-bold">Cloudflare WARP</div>
-                            <div class="text-[10px] app-text-sub">VPN rápida 1 clic</div>
-                        </div>
-                    </a>
-                    <a href="https://protonvpn.com/free-vpn" target="_blank" rel="noopener noreferrer" class="p-3 rounded-xl border app-border hover:bg-black/5 flex items-center gap-2">
-                        <span class="text-lg">🛡️</span>
-                        <div>
-                            <div class="font-bold">Proton VPN</div>
-                            <div class="text-[10px] app-text-sub">Cambio de país real</div>
-                        </div>
-                    </a>
-                </div>
-            </div>
+        <div class="field">
+          <label>O pegar contenido M3U / enlaces aquí</label>
+          <textarea id="pasteTextarea" placeholder="#EXTM3U&#10;#EXTINF:-1,Ejemplo TV&#10;https://ejemplo.com/stream.m3u8"></textarea>
         </div>
-    </div>
+        <button type="submit" class="primary">Importar canales</button>
+      </form>
 
-    <div id="toastNotification" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-2xl">
-        Notificación
-    </div>
+      <!-- Pestaña Canal Suelto -->
+      <form id="form-single" onsubmit="handleSingleSubmit(event)" style="display:none; flex-direction:column; gap:12px;">
+        <div class="field">
+          <label>Nombre del canal</label>
+          <input id="singleName" type="text" required placeholder="Ej: Canal 24h" />
+        </div>
+        <div class="field">
+          <label>URL del stream (.m3u8, .ts, .mpd, .mp4, etc.)</label>
+          <input id="singleUrl" type="url" required placeholder="https://ejemplo.com/canal.m3u8" />
+        </div>
+        <div class="field">
+          <label>Categoría / Grupo</label>
+          <input id="singleGroup" type="text" placeholder="GENERAL" />
+        </div>
+        <div class="field">
+          <label>URL de logo (opcional)</label>
+          <input id="singleLogo" type="url" placeholder="https://..." />
+        </div>
+        <button type="submit" class="primary">Guardar y reproducir</button>
+      </form>
 
-    <script src="./js/skins.js?v=20261208c"></script>
-    <script src="./js/storage.js?v=20261208c"></script>
-    <script src="./js/epg.js?v=20261208c"></script>
-    <script src="./js/playlists.js?v=20261208c"></script>
-    <script src="./js/player.js?v=20261208c"></script>
-    <script src="./js/remote.js?v=20261208c"></script>
-    <script src="./js/app.js?v=20261208c"></script>
+      <!-- Pestaña Proxy CORS -->
+      <form id="form-cors" onsubmit="handleCorsSubmit(event)" style="display:none; flex-direction:column; gap:12px;">
+        <div class="helper-box">
+          Pega aquí la URL de tu <strong>Cloudflare Worker</strong> (incluido en el archivo <code>worker.js</code> del ZIP). Al guardarla, tanto las listas M3U como los canales pasarán por tu proxy sin bloqueos CORS ni límites de proxies gratuitos.
+        </div>
+        <div class="field">
+          <label>URL de tu Proxy CORS (Cloudflare Worker)</label>
+          <input id="customCorsUrlInput" type="url" placeholder="https://mi-proxy-iptv.tu-usuario.workers.dev" />
+        </div>
+        <div style="display:flex; gap:8px; flex-wrap:wrap;">
+          <button type="submit" class="primary">Guardar Proxy CORS</button>
+          <button type="button" onclick="testCorsProxy()">Probar conexión</button>
+          <button type="button" class="danger" onclick="clearCustomCors()">Quitar</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const STORAGE_KEY = 'iptv_player_web_cors_v2';
+    const FALLBACK_PROXIES = [
+      u => `https://corsproxy.io/?url=${encodeURIComponent(u)}`,
+      u => `https://api.allorigins.win/raw?url=${encodeURIComponent(u)}`,
+      u => `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(u)}`
+    ];
+
+    let state = {
+      channels: [],
+      favorites: [],
+      selectedGroup: 'TODOS',
+      engine: 'auto',
+      useProxyForStream: true,
+      customCorsWorker: '',
+      lastChannelId: null
+    };
+
+    let currentIndex = -1;
+    let filteredList = [];
+    let hlsInstance = null;
+    let mpegtsInstance = null;
+    let dashInstance = null;
+
+    const videoEl = document.getElementById('videoEl');
+    const overlayEl = document.getElementById('videoOverlay');
+    const overlayTextEl = document.getElementById('overlayText');
+    const statusBadgeEl = document.getElementById('statusBadge');
+
+    function showToast(msg) {
+      const t = document.getElementById('toast');
+      t.textContent = msg;
+      t.classList.add('show');
+      clearTimeout(showToast._timer);
+      showToast._timer = setTimeout(() => t.classList.remove('show'), 3000);
+    }
+
+    function setStatus(text, type = '') {
+      statusBadgeEl.textContent = text;
+      statusBadgeEl.className = 'status-badge ' + type;
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify({
+          channels: state.channels.slice(0, 6000),
+          favorites: state.favorites,
+          engine: state.engine,
+          useProxyForStream: state.useProxyForStream,
+          customCorsWorker: state.customCorsWorker,
+          lastChannelId: state.lastChannelId
+        }));
+      } catch (e) {}
+    }
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return;
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed.channels)) state.channels = parsed.channels;
+        if (Array.isArray(parsed.favorites)) state.favorites = parsed.favorites;
+        if (parsed.engine) state.engine = parsed.engine;
+        if (typeof parsed.useProxyForStream === 'boolean') state.useProxyForStream = parsed.useProxyForStream;
+        if (typeof parsed.customCorsWorker === 'string') state.customCorsWorker = parsed.customCorsWorker;
+        if (parsed.lastChannelId) state.lastChannelId = parsed.lastChannelId;
+      } catch (e) {}
+    }
+
+    function updateCorsBanner() {
+      const dot = document.getElementById('corsIndicatorDot');
+      const txt = document.getElementById('corsBannerText');
+      if (state.customCorsWorker) {
+        dot.style.background = '#22c55e';
+        txt.textContent = `Proxy CORS propio activo: ${state.customCorsWorker}`;
+      } else {
+        dot.style.background = '#f59e0b';
+        txt.textContent = 'Proxy CORS: usando respaldo público (configura tu Cloudflare Worker para desbloqueo total).';
+      }
+    }
+
+    function buildProxiedUrl(targetUrl) {
+      if (!targetUrl) return targetUrl;
+      if (state.customCorsWorker) {
+        const base = state.customCorsWorker.replace(/\/+$/, '');
+        if (targetUrl.startsWith(base)) return targetUrl;
+        return `${base}/?url=${encodeURIComponent(targetUrl)}`;
+      }
+      return `https://corsproxy.io/?url=${encodeURIComponent(targetUrl)}`;
+    }
+
+    function parseM3U(text, defaultGroup = 'GENERAL') {
+      const lines = String(text || '').replace(/^\uFEFF/, '').split(/\r?\n/);
+      const items = [];
+      let pending = null;
+
+      for (let i = 0; i < lines.length; i++) {
+        const line = lines[i].trim();
+        if (!line) continue;
+
+        if (line.startsWith('#EXTINF:')) {
+          const logo = (line.match(/tvg-logo="([^"]*)"/i) || [])[1] || '';
+          const grpMatch = (line.match(/group-title="([^"]*)"/i) || [])[1] || '';
+          const comma = line.lastIndexOf(',');
+          const name = comma !== -1 ? line.slice(comma + 1).trim() : 'Canal';
+          pending = {
+            name: name || 'Canal',
+            group: (grpMatch || defaultGroup || 'GENERAL').toUpperCase(),
+            logo
+          };
+          continue;
+        }
+
+        if (/^https?:\/\//i.test(line)) {
+          items.push({
+            id: 'ch_' + Date.now() + '_' + i + '_' + Math.random().toString(36).slice(2, 6),
+            name: pending ? pending.name : decodeURIComponent(line.split('/').pop().split('?')[0] || 'Canal'),
+            url: line,
+            group: pending ? pending.group : defaultGroup.toUpperCase(),
+            logo: pending ? pending.logo : ''
+          });
+          pending = null;
+        }
+      }
+      return items;
+    }
+
+    async function fetchTextWithCors(url) {
+      const cleanUrl = url.trim();
+      const candidates = [];
+
+      if (state.customCorsWorker) {
+        candidates.push(buildProxiedUrl(cleanUrl));
+      }
+      candidates.push(cleanUrl);
+      FALLBACK_PROXIES.forEach(fn => candidates.push(fn(cleanUrl)));
+
+      for (const target of candidates) {
+        try {
+          const controller = new AbortController();
+          const timer = setTimeout(() => controller.abort(), 14000);
+          const res = await fetch(target, { cache: 'no-store', signal: controller.signal });
+          clearTimeout(timer);
+          if (!res.ok) continue;
+          const txt = await res.text();
+          if (txt && !/^\s*<!doctype html|^\s*<html/i.test(txt)) {
+            return txt;
+          }
+        } catch (e) {}
+      }
+      throw new Error('Bloqueo CORS o enlace inaccesible. Configura tu Worker CORS en el botón superior.');
+    }
+
+    function addChannels(newItems) {
+      if (!Array.isArray(newItems) || !newItems.length) return 0;
+      const existingUrls = new Set(state.channels.map(c => c.url));
+      let added = 0;
+      for (const item of newItems) {
+        if (!item.url || existingUrls.has(item.url)) continue;
+        existingUrls.add(item.url);
+        state.channels.push(item);
+        added++;
+      }
+      saveState();
+      renderGroups();
+      renderChannels();
+      return added;
+    }
+
+    function renderGroups() {
+      const bar = document.getElementById('groupsBar');
+      const groups = new Set(['TODOS', 'FAVORITOS']);
+      state.channels.forEach(c => groups.add((c.group || 'GENERAL').toUpperCase()));
+
+      bar.innerHTML = '';
+      groups.forEach(grp => {
+        const chip = document.createElement('button');
+        chip.className = 'group-chip' + (state.selectedGroup === grp ? ' active' : '');
+        chip.textContent = grp;
+        chip.onclick = () => {
+          state.selectedGroup = grp;
+          renderGroups();
+          renderChannels();
+        };
+        bar.appendChild(chip);
+      });
+    }
+
+    function renderChannels() {
+      const q = (document.getElementById('searchInput').value || '').trim().toLowerCase();
+      const listEl = document.getElementById('channelsList');
+      const countEl = document.getElementById('channelCount');
+
+      filteredList = state.channels.filter(ch => {
+        const grp = (ch.group || 'GENERAL').toUpperCase();
+        if (state.selectedGroup === 'FAVORITOS' && !state.favorites.includes(ch.id)) return false;
+        if (state.selectedGroup !== 'TODOS' && state.selectedGroup !== 'FAVORITOS' && grp !== state.selectedGroup) return false;
+        if (q && !ch.name.toLowerCase().includes(q) && !grp.toLowerCase().includes(q)) return false;
+        return true;
+      });
+
+      countEl.textContent = `${filteredList.length} de ${state.channels.length} canales`;
+      listEl.innerHTML = '';
+
+      if (!filteredList.length) {
+        listEl.innerHTML = `
+          <div class="empty-state">
+            <div>No hay canales en esta vista.</div>
+            <button class="primary" onclick="openModal('url')">Añadir lista M3U o enlace</button>
+          </div>`;
+        return;
+      }
+
+      filteredList.forEach((ch, idx) => {
+        const isFav = state.favorites.includes(ch.id);
+        const isPlaying = currentIndex === idx && filteredList[currentIndex]?.id === ch.id;
+
+        const card = document.createElement('div');
+        card.className = 'channel-card' + (isPlaying ? ' playing' : '');
+        card.onclick = () => playChannelAt(idx);
+
+        const initials = (ch.name || 'TV').slice(0, 2).toUpperCase();
+        const logoHtml = ch.logo
+          ? `<img src="${escapeAttr(ch.logo)}" alt="" onerror="this.parentElement.textContent='${escapeAttr(initials)}'">`
+          : escapeHtml(initials);
+
+        card.innerHTML = `
+          <div class="channel-left">
+            <div class="channel-logo">${logoHtml}</div>
+            <div class="channel-info">
+              <div class="channel-name">${escapeHtml(ch.name)}</div>
+              <div class="channel-group">${escapeHtml(ch.group || 'GENERAL')}</div>
+            </div>
+          </div>
+          <button class="fav-btn ${isFav ? 'active' : ''}" title="Favorito" onclick="event.stopPropagation(); toggleFav('${ch.id}')">★</button>
+        `;
+        listEl.appendChild(card);
+      });
+    }
+
+    function toggleFav(id) {
+      const idx = state.favorites.indexOf(id);
+      if (idx === -1) state.favorites.push(id);
+      else state.favorites.splice(idx, 1);
+      saveState();
+      renderChannels();
+    }
+
+    function destroyPlayers() {
+      if (hlsInstance) { hlsInstance.destroy(); hlsInstance = null; }
+      if (mpegtsInstance) { mpegtsInstance.destroy(); mpegtsInstance = null; }
+      if (dashInstance) { dashInstance.reset(); dashInstance = null; }
+      videoEl.removeAttribute('src');
+      videoEl.load();
+    }
+
+    function resolveEngine(url) {
+      if (state.engine !== 'auto') return state.engine;
+      const lower = (url || '').toLowerCase();
+      if (lower.includes('.mpd')) return 'dash';
+      if (lower.endsWith('.ts') || lower.includes('.ts?') || lower.includes('/mpegts')) return 'mpegts';
+      return 'hls';
+    }
+
+    function getStreamUrl(rawUrl) {
+      if (!state.useProxyForStream) return rawUrl;
+      return buildProxiedUrl(rawUrl);
+    }
+
+    function playChannelAt(idx) {
+      if (!filteredList.length) return;
+      currentIndex = (idx + filteredList.length) % filteredList.length;
+      const ch = filteredList[currentIndex];
+      state.lastChannelId = ch.id;
+      saveState();
+
+      document.getElementById('nowTitle').textContent = ch.name;
+      document.getElementById('nowGroup').textContent = ch.group || 'GENERAL';
+      overlayEl.classList.remove('hidden');
+      overlayTextEl.textContent = `Cargando ${ch.name}...`;
+      setStatus('Cargando', 'warn');
+
+      destroyPlayers();
+      const chosen = resolveEngine(ch.url);
+      const streamUrl = getStreamUrl(ch.url);
+
+      renderChannels();
+
+      if (chosen === 'hls' && window.Hls && Hls.isSupported()) {
+        hlsInstance = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          xhrSetup: (xhr, reqUrl) => {
+            if (state.useProxyForStream && state.customCorsWorker) {
+              const base = state.customCorsWorker.replace(/\/+$/, '');
+              if (!reqUrl.startsWith(base)) {
+                xhr.open('GET', `${base}/?url=${encodeURIComponent(reqUrl)}`, true);
+              }
+            }
+          }
+        });
+        hlsInstance.loadSource(streamUrl);
+        hlsInstance.attachMedia(videoEl);
+        hlsInstance.on(Hls.Events.MANIFEST_PARSED, () => {
+          overlayEl.classList.add('hidden');
+          setStatus('En vivo (HLS)', 'ok');
+          videoEl.play().catch(() => {});
+        });
+        hlsInstance.on(Hls.Events.ERROR, (_, data) => {
+          if (data.fatal) {
+            if (state.engine === 'auto') {
+              tryNativeOrMpegts(ch.url, streamUrl);
+            } else {
+              onPlayError('Error de señal o bloqueo CORS en HLS.');
+            }
+          }
+        });
+        return;
+      }
+
+      if (chosen === 'mpegts' && window.mpegts && mpegts.isSupported()) {
+        try {
+          mpegtsInstance = mpegts.createPlayer({ type: 'mpegts', url: streamUrl, isLive: true });
+          mpegtsInstance.attachMediaElement(videoEl);
+          mpegtsInstance.load();
+          mpegtsInstance.play().then(() => {
+            overlayEl.classList.add('hidden');
+            setStatus('En vivo (MPEG-TS)', 'ok');
+          }).catch(() => tryNativeOrMpegts(ch.url, streamUrl));
+          mpegtsInstance.on(mpegts.Events.ERROR, () => tryNativeOrMpegts(ch.url, streamUrl));
+          return;
+        } catch (e) {
+          tryNativeOrMpegts(ch.url, streamUrl);
+          return;
+        }
+      }
+
+      if (chosen === 'dash' && window.dashjs) {
+        dashInstance = dashjs.MediaPlayer().create();
+        dashInstance.initialize(videoEl, streamUrl, true);
+        videoEl.onplaying = () => {
+          overlayEl.classList.add('hidden');
+          setStatus('En vivo (DASH)', 'ok');
+        };
+        return;
+      }
+
+      tryNativeOrMpegts(ch.url, streamUrl);
+    }
+
+    function tryNativeOrMpegts(rawUrl, streamUrl) {
+      videoEl.src = streamUrl;
+      videoEl.play().then(() => {
+        overlayEl.classList.add('hidden');
+        setStatus('Reproduciendo', 'ok');
+      }).catch(() => {
+        if (window.mpegts && mpegts.isSupported()) {
+          if (mpegtsInstance) mpegtsInstance.destroy();
+          mpegtsInstance = mpegts.createPlayer({ type: 'mpegts', url: streamUrl, isLive: true });
+          mpegtsInstance.attachMediaElement(videoEl);
+          mpegtsInstance.load();
+          mpegtsInstance.play().then(() => {
+            overlayEl.classList.add('hidden');
+            setStatus('En vivo (MPEG-TS)', 'ok');
+          }).catch(() => onPlayError('No se pudo reproducir el flujo. Verifica tu Proxy CORS o el enlace.'));
+        } else {
+          onPlayError('No se pudo reproducir el flujo. Verifica tu Proxy CORS o el enlace.');
+        }
+      });
+    }
+
+    function onPlayError(msg) {
+      overlayEl.classList.remove('hidden');
+      overlayTextEl.textContent = msg;
+      setStatus('Error / Bloqueado', 'err');
+    }
+
+    function prevChannel() {
+      if (filteredList.length) playChannelAt(currentIndex <= 0 ? filteredList.length - 1 : currentIndex - 1);
+    }
+
+    function nextChannel() {
+      if (filteredList.length) playChannelAt((currentIndex + 1) % filteredList.length);
+    }
+
+    function toggleFullscreen() {
+      const box = document.getElementById('videoBox');
+      if (!document.fullscreenElement) box.requestFullscreen?.().catch(() => {});
+      else document.exitFullscreen?.().catch(() => {});
+    }
+
+    function setEngine(eng) {
+      state.engine = eng;
+      saveState();
+      ['auto', 'hls', 'mpegts', 'dash', 'native'].forEach(k => {
+        document.getElementById('eng-' + k).classList.toggle('active-pill', k === eng);
+      });
+      if (currentIndex >= 0) playChannelAt(currentIndex);
+    }
+
+    function toggleProxyMode() {
+      state.useProxyForStream = !state.useProxyForStream;
+      saveState();
+      const btn = document.getElementById('eng-proxy');
+      btn.textContent = `Túnel Vídeo: ${state.useProxyForStream ? 'ON' : 'OFF'}`;
+      btn.classList.toggle('active-pill', state.useProxyForStream);
+      if (currentIndex >= 0) playChannelAt(currentIndex);
+    }
+
+    function openModal(tab = 'url') {
+      document.getElementById('modalBackdrop').classList.add('open');
+      if (tab === 'cors') {
+        document.getElementById('customCorsUrlInput').value = state.customCorsWorker || '';
+      }
+      switchTab(tab);
+    }
+
+    function closeModal() {
+      document.getElementById('modalBackdrop').classList.remove('open');
+    }
+
+    function switchTab(tab) {
+      ['url', 'paste', 'single', 'cors'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('active-pill', t === tab);
+        document.getElementById('form-' + t).style.display = t === tab ? 'flex' : 'none';
+      });
+      document.getElementById('modalTitle').textContent =
+        tab === 'url' ? 'Cargar lista desde URL' :
+        tab === 'paste' ? 'Importar M3U / archivo' :
+        tab === 'single' ? 'Añadir canal suelto' : 'Configurar Proxy CORS';
+    }
+
+    async function handleUrlSubmit(e) {
+      e.preventDefault();
+      const url = document.getElementById('urlInput').value.trim();
+      const grp = (document.getElementById('urlListName').value.trim() || 'LISTA URL').toUpperCase();
+      const btn = document.getElementById('btnFetchUrl');
+      btn.disabled = true;
+      btn.textContent = 'Descargando...';
+
+      try {
+        const text = await fetchTextWithCors(url);
+        const parsed = parseM3U(text, grp);
+        if (!parsed.length) throw new Error('No se encontraron canales válidos en la respuesta.');
+        const added = addChannels(parsed);
+        closeModal();
+        document.getElementById('form-url').reset();
+        showToast(`Cargados ${added} canales nuevos (${parsed.length} detectados)`);
+      } catch (err) {
+        showToast(err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = 'Cargar lista';
+      }
+    }
+
+    function handleFileRead(e) {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        document.getElementById('pasteTextarea').value = ev.target.result || '';
+        if (!document.getElementById('pasteListName').value) {
+          document.getElementById('pasteListName').value = file.name.replace(/\.[^.]+$/, '');
+        }
+      };
+      reader.readAsText(file);
+    }
+
+    function handlePasteSubmit(e) {
+      e.preventDefault();
+      const raw = document.getElementById('pasteTextarea').value;
+      const grp = (document.getElementById('pasteListName').value.trim() || 'LISTA LOCAL').toUpperCase();
+      const parsed = parseM3U(raw, grp);
+      if (!parsed.length) {
+        showToast('No se detectaron canales en el texto o archivo.');
+        return;
+      }
+      const added = addChannels(parsed);
+      closeModal();
+      document.getElementById('form-paste').reset();
+      showToast(`Importados ${added} canales nuevos`);
+    }
+
+    function handleSingleSubmit(e) {
+      e.preventDefault();
+      const name = document.getElementById('singleName').value.trim();
+      const url = document.getElementById('singleUrl').value.trim();
+      const group = (document.getElementById('singleGroup').value.trim() || 'CANALES SUELTOS').toUpperCase();
+      const logo = document.getElementById('singleLogo').value.trim();
+
+      const item = {
+        id: 'single_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+        name,
+        url,
+        group,
+        logo
+      };
+      addChannels([item]);
+      closeModal();
+      document.getElementById('form-single').reset();
+
+      state.selectedGroup = 'TODOS';
+      document.getElementById('searchInput').value = '';
+      renderGroups();
+      renderChannels();
+      const idx = filteredList.findIndex(c => c.id === item.id);
+      if (idx !== -1) playChannelAt(idx);
+    }
+
+    function handleCorsSubmit(e) {
+      e.preventDefault();
+      const val = document.getElementById('customCorsUrlInput').value.trim().replace(/\/+$/, '');
+      state.customCorsWorker = val;
+      state.useProxyForStream = true;
+      saveState();
+      updateCorsBanner();
+      const btn = document.getElementById('eng-proxy');
+      btn.textContent = 'Túnel Vídeo: ON';
+      btn.classList.add('active-pill');
+      closeModal();
+      showToast('Proxy CORS guardado correctamente');
+    }
+
+    async function testCorsProxy() {
+      const val = document.getElementById('customCorsUrlInput').value.trim().replace(/\/+$/, '');
+      if (!val) {
+        showToast('Escribe primero la URL de tu Cloudflare Worker');
+        return;
+      }
+      try {
+        const res = await fetch(val);
+        const data = await res.json();
+        if (data && data.status === 'ok') {
+          showToast('Conexión correcta con tu Worker CORS');
+        } else {
+          showToast('El Worker respondió, pero con formato inesperado');
+        }
+      } catch (e) {
+        showToast('No se pudo conectar con esa URL de Worker');
+      }
+    }
+
+    function clearCustomCors() {
+      state.customCorsWorker = '';
+      document.getElementById('customCorsUrlInput').value = '';
+      saveState();
+      updateCorsBanner();
+      showToast('Proxy CORS personalizado eliminado');
+    }
+
+    function exportBackup() {
+      const blob = new Blob([JSON.stringify({
+        channels: state.channels,
+        favorites: state.favorites,
+        customCorsWorker: state.customCorsWorker
+      }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'iptv-backup.json';
+      a.click();
+      URL.revokeObjectURL(a.href);
+      showToast('Copia de seguridad descargada');
+    }
+
+    function clearAllData() {
+      if (!confirm('¿Borrar todos los canales y favoritos guardados?')) return;
+      state.channels = [];
+      state.favorites = [];
+      currentIndex = -1;
+      destroyPlayers();
+      overlayEl.classList.remove('hidden');
+      overlayTextEl.textContent = 'Lista vaciada. Añade una lista o canal para empezar.';
+      document.getElementById('nowTitle').textContent = 'Sin canal activo';
+      document.getElementById('nowGroup').textContent = '';
+      setStatus('Listo');
+      saveState();
+      renderGroups();
+      renderChannels();
+      showToast('Datos borrados');
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function escapeAttr(s) {
+      return escapeHtml(s).replace(/`/g, '&#96;');
+    }
+
+    loadState();
+    updateCorsBanner();
+    setEngine(state.engine);
+    const proxyBtn = document.getElementById('eng-proxy');
+    proxyBtn.textContent = `Túnel Vídeo: ${state.useProxyForStream ? 'ON' : 'OFF'}`;
+    proxyBtn.classList.toggle('active-pill', state.useProxyForStream);
+    renderGroups();
+    renderChannels();
+  </script>
 </body>
 </html>
