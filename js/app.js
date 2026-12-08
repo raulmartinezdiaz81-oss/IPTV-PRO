@@ -561,6 +561,7 @@ async function createAndStreamPlaylistFromUrl(name, rawUrl) {
     loadingPlaylistsSet.add(newPl.id);
     await saveStateAsync();
     openPlaylistChannels(newPl.id);
+    showToast(`⏳ Descargando lista ${name}...`);
 
     const txt = await fetchTextWithCascade(cleanUrl);
     const parsed = txt ? parsePlaylistContent(txt) : [];
@@ -580,6 +581,12 @@ async function createAndStreamPlaylistFromUrl(name, rawUrl) {
     loadingPlaylistsSet.delete(newPl.id);
     await saveStateAsync();
     renderCurrentScreen();
+
+    if (parsed.length > 0) {
+        showToast(`✅ ${parsed.length} canales cargados en ${name}`);
+    } else {
+        showToast(`⚠️ No se pudieron leer canales desde la URL (bloqueo CORS o enlace no accesible)`);
+    }
     return newPl;
 }
 
@@ -596,70 +603,36 @@ async function submitNewPlaylist(e) {
 
 async function reloadSpecificPlaylist(playlistId) {
     const pl = state.playlists.find(p => p.id === playlistId);
-    if (!pl || pl.url.startsWith('local://')) return;
+    if (!pl || !pl.url || pl.url.startsWith('local://')) return;
 
     loadingPlaylistsSet.add(pl.id);
     renderCurrentScreen();
     showToast(`⏳ Cargando canales de ${pl.name}...`);
 
     const txt = await fetchTextWithCascade(pl.url);
-    if (txt) {
-        try {
-            const parsed = parsePlaylistContent(txt);
-            if (parsed.length > 0) {
-                const manual = (pl.channels || []).filter(c => c.isManual);
-                pl.channels = [...manual];
-                const batchSize = 150;
-                for (let i = 0; i < parsed.length; i += batchSize) {
-                    pl.channels.push(...parsed.slice(i, i + batchSize));
-                    if (currentView === 'channels' && openedPlaylistId === pl.id) {
-                        renderChannelsScreen();
-                    }
-                    await new Promise(r => setTimeout(r, 25));
-                }
-                pl.lastUpdated = new Date().toISOString();
-                loadingPlaylistsSet.delete(pl.id);
-                await saveStateAsync();
-                renderCurrentScreen();
-                showToast(`✅ ${pl.channels.length} canales cargados y guardados`);
-                return;
+    const parsed = txt ? parsePlaylistContent(txt) : [];
+    if (parsed.length > 0) {
+        const manual = (pl.channels || []).filter(c => c.isManual);
+        pl.channels = [...manual];
+        const batchSize = 150;
+        for (let i = 0; i < parsed.length; i += batchSize) {
+            pl.channels.push(...parsed.slice(i, i + batchSize));
+            if (currentView === 'channels' && openedPlaylistId === pl.id) {
+                renderChannelsScreen();
+            } else if (currentView === 'playlists') {
+                renderPlaylistsScreen();
             }
-        } catch (err) {}
+            await new Promise(r => setTimeout(r, 20));
+        }
+        showToast(`✅ ${parsed.length} canales actualizados en ${pl.name}`);
+    } else {
+        showToast(`⚠️ Sin respuesta de canales para ${pl.name}`);
     }
+
     loadingPlaylistsSet.delete(pl.id);
-    renderCurrentScreen();
-    showToast('❌ No se pudo descargar la lista desde esa URL');
-}
-
-async function submitNewChannel(e) {
-    e.preventDefault();
-    const plId = document.getElementById('newChannelTargetPlaylist').value;
-    const name = document.getElementById('newChannelName').value.trim();
-    const url = document.getElementById('newChannelUrl').value.trim();
-    const group = document.getElementById('newChannelGroup').value.trim().toUpperCase() || 'GENERAL';
-    const logo = document.getElementById('newChannelLogo').value.trim();
-
-    if (!name || !url) return;
-
-    let pl = state.playlists.find(p => p.id === plId);
-    if (!pl) {
-        pl = {
-            id: 'pl_manual_' + Date.now(),
-            name: 'Mis Canales',
-            url: 'local://canales-manuales',
-            hasEpgBadge: false,
-            locked: false,
-            channels: []
-        };
-        state.playlists.push(pl);
-    }
-
-    pl.channels.unshift({ id: 'ch_' + Date.now(), name, url, group, logo, isManual: true });
+    pl.lastUpdated = new Date().toISOString();
     await saveStateAsync();
-    closeAddModal();
-    e.target.reset();
-    openPlaylistChannels(pl.id);
-    showToast(`✅ Canal "${name}" guardado`);
+    renderCurrentScreen();
 }
 
 function loadLocalM3UFile(event) {
