@@ -42,8 +42,10 @@ function getEngineLabel(mode) {
 function detectPlaybackMode(url) {
     const lower = (url || '').toLowerCase();
     if (lower.includes('.mpd')) return 'dash';
-    if (lower.includes('.m3u8') || lower.includes('m3u8')) return 'hls';
-    if (lower.endsWith('.ts') || lower.includes('.ts?') || lower.includes('/stream/')) return 'mpegts';
+    if (lower.includes('.m3u8') || lower.includes('m3u8') || lower.includes('/hls/')) return 'hls';
+    if (lower.endsWith('.ts') || lower.includes('.ts?') || lower.includes('/stream/') || lower.includes('/live/')) return 'mpegts';
+    if (/\.(mp4|mkv|webm|mov)(\?|$)/i.test(lower)) return 'native';
+    if (/^https?:\/\/[^\/]+:\d+\//i.test(lower) && !/\.(html|htm|php)(\?|$)/i.test(lower)) return 'hls';
 
     if (state.preferredEngine && ['iframe', 'hls', 'mpegts', 'dash', 'native'].includes(state.preferredEngine)) {
         return state.preferredEngine;
@@ -51,7 +53,7 @@ function detectPlaybackMode(url) {
     if (state.defaultStartEngine && ['iframe', 'hls', 'mpegts', 'dash', 'native'].includes(state.defaultStartEngine)) {
         return state.defaultStartEngine;
     }
-    return 'iframe';
+    return 'hls';
 }
 
 function syncEngineButtonsUI(activeMode) {

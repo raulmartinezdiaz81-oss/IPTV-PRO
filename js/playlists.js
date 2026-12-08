@@ -1,5 +1,5 @@
 /* =========================================================================
-   DESCARGA Y PARSEO DE LISTAS M3U / M3U8 / JSON
+   DESCARGA Y PARSEO DE LISTAS M3U / M3U8 / JSON / ENLACES SUELTOS
    ========================================================================= */
 function normalizePlaylistSourceUrl(rawUrl) {
     let url = String(rawUrl || '').trim();
@@ -28,14 +28,15 @@ function looksLikePlaylistText(text, allowXml = false) {
     if (!text) return false;
     const clean = String(text).replace(/^\uFEFF/, '').trim();
     if (!clean) return false;
+    if (/^<!doctype html|^<html/i.test(clean)) return false;
     if (clean.startsWith('#EXTM3U') || clean.includes('#EXTINF:')) return true;
     if (clean.startsWith('{') || clean.startsWith('[')) return true;
-    if (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv'))) return true;
-    if (/^https?:\/\//im.test(clean) && !/^<!doctype html|^<html/i.test(clean)) return true;
+    if (allowXml && (clean.startsWith('<?xml') || clean.includes('<tv') || clean.includes('<programme'))) return true;
+    if (/^https?:\/\//im.test(clean)) return true;
     return false;
 }
 
-async function fetchSingleAttempt(requestUrl, mode = 'text', timeoutMs = 12000) {
+async function fetchSingleAttempt(requestUrl, mode = 'text', timeoutMs = 14000) {
     let timer;
     try {
         const controller = new AbortController();
@@ -77,16 +78,14 @@ async function fetchTextWithCascade(targetUrl, allowXml = false) {
         const attempts = [
             { url: u, mode: 'text' },
             { url: `https://corsproxy.io/?url=${enc}`, mode: 'text' },
-            { url: `https://corsproxy.io/?${enc}`, mode: 'text' },
             { url: `https://api.allorigins.win/raw?url=${enc}`, mode: 'text' },
             { url: `https://api.allorigins.win/get?url=${enc}`, mode: 'allorigins-json' },
             { url: `https://api.codetabs.com/v1/proxy?quest=${enc}`, mode: 'text' },
-            { url: `https://thingproxy.freeboard.io/fetch/${u}`, mode: 'text' },
-            { url: `https://yacdn.org/proxy/${u}`, mode: 'text' }
+            { url: `https://thingproxy.freeboard.io/fetch/${u}`, mode: 'text' }
         ];
 
         for (const item of attempts) {
-            const raw = await fetchSingleAttempt(item.url, item.mode, 12000);
+            const raw = await fetchSingleAttempt(item.url, item.mode, 14000);
             if (raw && looksLikePlaylistText(raw, allowXml)) {
                 return raw.replace(/^\uFEFF/, '').trim();
             }
@@ -111,7 +110,11 @@ function parsePlaylistContent(rawText) {
         return parseM3UContent(clean);
     }
 
-    const urlLines = clean.split(/\r?\n/).map(l => l.trim()).filter(l => /^https?:\/\//i.test(l));
+    const urlLines = clean
+        .split(/\r?\n/)
+        .map(l => l.trim())
+        .filter(l => /^https?:\/\//i.test(l));
+
     if (urlLines.length > 0) {
         return urlLines.map((u, idx) => ({
             id: 'lnk_' + idx + '_' + Math.random().toString(36).slice(2, 6),

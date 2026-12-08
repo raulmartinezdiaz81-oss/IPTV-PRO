@@ -662,7 +662,7 @@ async function submitPasteM3U(e) {
     const newPl = {
         id: 'pl_' + Date.now(),
         name,
-        url: '',
+        url: 'local://archivo-m3u',
         hasEpgBadge: false,
         locked: false,
         lastUpdated: new Date().toISOString(),
@@ -690,6 +690,12 @@ async function submitPasteM3U(e) {
     loadingPlaylistsSet.delete(newPl.id);
     await saveStateAsync();
     renderCurrentScreen();
+
+    if (parsed.length > 0) {
+        showToast(`✅ ${parsed.length} canales importados en ${name}`);
+    } else {
+        showToast('⚠️ No se detectaron enlaces válidos en el texto o archivo');
+    }
 }
 
 function openEditPlaylistModal(plId) {
