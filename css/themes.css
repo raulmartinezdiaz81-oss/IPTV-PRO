@@ -1,18 +1,18 @@
 /* =========================================================================
-   IPTV PRO ULTRA - VARIABLES DE TEMA Y ESTILOS BASE
+   IPTV PRO ULTRA - VARIABLES DE TEMA Y ESTILOS BASE (2 Y 3 TONOS)
    ========================================================================= */
 :root {
     --header-bg: #455A64;
     --header-text: #FFFFFF;
-    --header-sub: rgba(255, 255, 255, 0.78);
-    --bg-main: #FAFAFA;
+    --header-sub: rgba(255, 255, 255, 0.82);
+    --bg-main: #F1F5F9;
     --bg-card: #FFFFFF;
-    --bg-hover: #F1F5F9;
+    --bg-hover: #E2E8F0;
     --text-main: #111827;
-    --text-sub: #6B7280;
+    --text-sub: #64748B;
     --accent: #455A64;
     --accent-text: #FFFFFF;
-    --border-color: #E5E7EB;
+    --border-color: #CBD5E1;
 }
 
 body {
@@ -26,7 +26,8 @@ body {
 .app-header {
     background-color: var(--header-bg);
     color: var(--header-text);
-    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.22);
+    border-bottom: 2px solid var(--accent);
 }
 
 .app-header-sub {
@@ -41,11 +42,13 @@ body {
 .app-row {
     background-color: var(--bg-card);
     border-bottom: 1px solid var(--border-color);
-    transition: background-color 0.15s ease, transform 0.12s ease;
+    border-left: 3px solid transparent;
+    transition: background-color 0.15s ease, border-left-color 0.15s ease, transform 0.12s ease;
 }
 
 .app-row:hover, .app-row:active {
     background-color: var(--bg-hover);
+    border-left-color: var(--accent);
 }
 
 .app-text-sub {
